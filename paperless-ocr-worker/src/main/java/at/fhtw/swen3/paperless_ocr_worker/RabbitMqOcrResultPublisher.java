@@ -8,9 +8,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class RabbitMqOcrResultPublisher implements OcrResultPublisher {
     private final RabbitTemplate template;
-    private final String queue;
-    public RabbitMqOcrResultPublisher(RabbitTemplate template, @Value("${paperless.indexing.queue}") String queue) {
-        this.template = template; this.queue = queue;
+    private final String exchange;
+    public RabbitMqOcrResultPublisher(RabbitTemplate template, @Value("${paperless.ocr.result-exchange}") String exchange) {
+        this.template = template; this.exchange = exchange;
     }
     @Override
     public void publish(OcrResult result) {
@@ -22,7 +22,7 @@ public class RabbitMqOcrResultPublisher implements OcrResultPublisher {
         var message = new Message(result.text().getBytes(StandardCharsets.UTF_8), p);
         try {
             template.invoke(operations -> {
-                operations.send("", queue, message);
+                operations.send(exchange, "", message);
                 operations.waitForConfirmsOrDie(5000);
                 return null;
             });

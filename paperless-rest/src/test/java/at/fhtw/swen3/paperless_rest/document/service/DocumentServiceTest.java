@@ -77,6 +77,7 @@ class DocumentServiceTest {
         verify(documentPersistence).save(captor.capture());
         assertThat(captor.getValue().getFilename()).isEqualTo("HelloWorld.pdf");
         assertThat(captor.getValue().getUploadedAt()).isNotNull();
+        assertThat(captor.getValue().getProcessingStatus()).isEqualTo("OCR_PENDING");
         assertThat(result.getId()).isEqualTo(savedId);
         var order = org.mockito.Mockito.inOrder(documentStorage, ocrPublisher);
         order.verify(documentStorage).store(savedId.toString(), new byte[]{1, 2, 3}, "application/pdf");

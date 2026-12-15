@@ -18,4 +18,6 @@ public class DocumentModel {
     private String contentType;
     private long size;
     private Instant uploadedAt;
+    private String summary;
+    private String processingStatus = "UNKNOWN";
 }

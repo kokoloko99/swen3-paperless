@@ -1,0 +1,49 @@
+// Aktiviert Java und Spring Boot fÃ¼r den eigenstÃ¤ndigen Worker.
+plugins {
+    id 'java'
+    id 'jacoco'
+    id 'org.springframework.boot' version '4.1.1'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'at.fhtw.swen3'
+version = '0.4.0'
+
+// Baut den Worker mit Java 21.
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+// LÃ¤dt die Bibliotheken aus Maven Central.
+repositories {
+    mavenCentral()
+}
+
+// Bindet die Spring-UnterstÃ¼tzung fÃ¼r RabbitMQ ein.
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-amqp'
+    implementation 'org.springframework.boot:spring-boot-starter-json'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.testcontainers:junit-jupiter:1.21.4'
+    testImplementation 'org.testcontainers:rabbitmq:1.21.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    finalizedBy jacocoTestReport
+}
+jacocoTestReport {
+    reports { xml.required = true; html.required = true }
+}
+jacocoTestCoverageVerification {
+    dependsOn test
+    violationRules {
+        rule {
+            limit { counter = 'LINE'; minimum = 0.71 }
+        }
+    }
+}
+check.dependsOn jacocoTestCoverageVerification
