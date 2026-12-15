@@ -33,6 +33,13 @@ dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 #message { min-height: 1.5rem; margin: 0; font-weight: bold; }
 #message.error { color: #b3261e; }
 #message.ok { color: #237447; }
+.hint { margin: .5rem 0 0; color: #607086; font-size: .9rem; }
+.processing-state { padding: .65rem .8rem; border-radius: 7px; background: #eaf3fb; }
+.processing-state.error { color: #9c2521; background: #fcebea; }
+.processing-state.ok { color: #205d37; background: #e7f4ec; }
+#summary { white-space: pre-wrap; overflow-wrap: anywhere; }
+#refresh-document { margin-bottom: .75rem; }
+button:disabled { opacity: .6; cursor: wait; }
 /* Ordnet die Bereiche auf kleinen Bildschirmen untereinander an. */
 @media (max-width: 700px) {
     main { grid-template-columns: 1fr; margin: 1rem auto; }

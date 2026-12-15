@@ -91,6 +91,24 @@ function logout() {
 // Sucht ein HTML-Element über seine ID.
 const $ = (id) => document.getElementById(id);
 let currentId = null;
+let documentRequestVersion = 0;
+let pollTimer = null;
+
+const PROCESSING_LABELS = {
+    UNKNOWN: 'Für dieses ältere Dokument liegt kein Verarbeitungsstatus vor.',
+    OCR_PENDING: 'Dokument hochgeladen. Die Texterkennung wartet auf Verarbeitung.',
+    OCR_PROCESSING: 'Der Dokumenttext wird erkannt …',
+    SUMMARY_PENDING: 'Der Text ist erkannt. Die Zusammenfassung wartet auf Verarbeitung.',
+    SUMMARIZING: 'Der Text ist erkannt. Die Zusammenfassung wird erstellt …',
+    COMPLETED: 'Die Zusammenfassung ist fertig.',
+    OCR_FAILED: 'Die Texterkennung ist fehlgeschlagen. Bitte Dateiformat und Dateiinhalt prüfen.',
+    SUMMARY_FAILED: 'Die Zusammenfassung konnte nicht erstellt werden. Bitte das Dokument später erneut hochladen.',
+};
+const ACTIVE_STATUSES = new Set(['OCR_PENDING', 'OCR_PROCESSING', 'SUMMARY_PENDING', 'SUMMARIZING']);
+const SUPPORTED_FILES = new Map([
+    ['pdf', 'application/pdf'], ['png', 'image/png'], ['jpg', 'image/jpeg'],
+    ['jpeg', 'image/jpeg'], ['tif', 'image/tiff'], ['tiff', 'image/tiff'],
+]);
 
 // Zeigt eine Erfolgs- oder Fehlermeldung auf der Oberfläche an.
 function showMessage(text, isError) {
@@ -107,15 +125,35 @@ async function request(url, options = {}) {
         throw new Error('Bitte anmelden.');
     }
     const headers = { ...options.headers, Authorization: 'Bearer ' + token.accessToken };
-    const response = await fetch(url, { ...options, headers });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
+    let response;
+    try {
+        response = await fetch(url, { ...options, headers, signal: controller.signal });
+    } catch (error) {
+        throw new Error(error.name === 'AbortError'
+            ? 'Die Anfrage dauert zu lange. Bitte später erneut versuchen.'
+            : 'Der Server ist nicht erreichbar. Bitte Verbindung prüfen und erneut versuchen.');
+    } finally {
+        clearTimeout(timeout);
+    }
     if (response.status === 401) {
         localStorage.removeItem(TOKEN_KEY);
         await login();
         throw new Error('Sitzung abgelaufen.');
     }
     if (!response.ok) {
-        const body = await response.text();
-        throw new Error(body || `Fehler ${response.status}`);
+        const messages = {
+            400: 'Die Angaben sind ungültig. Bitte Eingaben und Dateiformat prüfen.',
+            403: 'Du hast keine Berechtigung für diese Aktion.',
+            404: 'Das Dokument oder der Kommentar wurde nicht gefunden.',
+            413: 'Die Datei ist zu groß. Erlaubt sind maximal 1 MB.',
+            415: 'Dieses Dateiformat wird nicht unterstützt. Erlaubt sind PDF, PNG, JPEG und TIFF.',
+            429: 'Zu viele Anfragen. Bitte kurz warten und erneut versuchen.',
+        };
+        throw new Error(messages[response.status] || (response.status >= 500
+            ? 'Der Dienst ist vorübergehend nicht verfügbar. Bitte später erneut versuchen.'
+            : 'Die Anfrage konnte nicht ausgeführt werden. Bitte erneut versuchen.'));
     }
     return response;
 }
@@ -164,19 +202,63 @@ async function loadDocumentNames() {
 
 // Lädt Dokumentdaten und Kommentare und zeigt sie oder eine Fehlermeldung an.
 async function openDocument(id) {
+    const version = ++documentRequestVersion;
+    clearTimeout(pollTimer);
+    currentId = null;
+    $('detail').hidden = true;
+    showMessage('Dokument wird geladen …', false);
     try {
         const doc = await (await request(`${API}/${encodeURIComponent(id)}`)).json();
+        if (version !== documentRequestVersion) return false;
         currentId = doc.id;
         rememberId(doc.id, doc.filename);
         renderMeta(doc);
+        renderProcessing(doc);
         $('detail').hidden = false;
         await loadComments();
+        if (version !== documentRequestVersion) return false;
         showMessage('', false);
+        scheduleStatusRefresh(doc, version);
+        return true;
     } catch (e) {
+        if (version !== documentRequestVersion) return false;
         $('detail').hidden = true;
         showMessage(e.message, true);
+        return false;
     }
 }
+
+function renderProcessing(doc) {
+    const status = doc.processingStatus || (doc.summary ? 'COMPLETED' : 'UNKNOWN');
+    $('processing-status').textContent = PROCESSING_LABELS[status] || PROCESSING_LABELS.UNKNOWN;
+    $('processing-status').className = 'processing-state'
+        + (status.endsWith('_FAILED') ? ' error' : status === 'COMPLETED' ? ' ok' : '');
+    $('summary').textContent = doc.summary || (status.endsWith('_FAILED')
+        ? 'Keine Zusammenfassung verfügbar.'
+        : 'Noch keine Zusammenfassung verfügbar.');
+}
+
+function scheduleStatusRefresh(doc, version, delay = 2000) {
+    if (!ACTIVE_STATUSES.has(doc.processingStatus) || currentId !== doc.id || version !== documentRequestVersion) return;
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(async () => {
+        try {
+            const latest = await (await request(`${API}/${encodeURIComponent(doc.id)}`)).json();
+            if (currentId !== doc.id || version !== documentRequestVersion) return;
+            renderProcessing(latest);
+            scheduleStatusRefresh(latest, version);
+        } catch (error) {
+            if (currentId !== doc.id || version !== documentRequestVersion) return;
+            $('processing-status').textContent = error.message + ' Der Status wird erneut abgefragt.';
+            $('processing-status').className = 'processing-state error';
+            scheduleStatusRefresh(doc, version, 10000);
+        }
+    }, delay);
+}
+
+$('refresh-document').addEventListener('click', () => {
+    if (currentId) openDocument(currentId);
+});
 
 // Schreibt die Metadaten des Dokuments in den Detailbereich.
 function renderMeta(doc) {
@@ -200,7 +282,9 @@ function renderMeta(doc) {
 
 // Lädt die Kommentare und zeigt sie mit ihren Löschbuttons an.
 async function loadComments() {
-    const comments = await (await request(`${API}/${currentId}/comments`)).json();
+    const id = currentId;
+    const comments = await (await request(`${API}/${id}/comments`)).json();
+    if (currentId !== id) return;
     const list = $('comments');
     list.replaceChildren();
     for (const c of comments) {
@@ -238,6 +322,8 @@ $('delete-document').addEventListener('click', async () => {
         await request(`${API}/${encodeURIComponent(id)}`, { method: 'DELETE' });
         localStorage.setItem(STORAGE_KEY, JSON.stringify(loadIds().filter((doc) => doc.id !== id)));
         if (currentId === id) {
+            clearTimeout(pollTimer);
+            documentRequestVersion++;
             currentId = null;
             $('detail').hidden = true;
             $('comments').replaceChildren();
@@ -255,15 +341,34 @@ $('delete-document').addEventListener('click', async () => {
 // Sendet die ausgewählte Datei als FormData an die Upload-API.
 $('upload-form').addEventListener('submit', async (event) => {
     event.preventDefault();
+    const file = $('file').files[0];
+    if (!file) return;
+    const extension = file.name.split('.').pop().toLowerCase();
+    if (!SUPPORTED_FILES.has(extension) || (file.type && file.type !== SUPPORTED_FILES.get(extension))) {
+        showMessage('Dieses Dateiformat wird nicht unterstützt. Erlaubt sind PDF, PNG, JPEG und TIFF.', true);
+        return;
+    }
+    if (!file.size) {
+        showMessage('Die Datei ist leer. Bitte eine Datei mit Inhalt auswählen.', true);
+        return;
+    }
+    if (file.size > 1024 * 1024) {
+        showMessage('Die Datei ist zu groß. Erlaubt sind maximal 1 MB.', true);
+        return;
+    }
     const formData = new FormData();
-    formData.append('file', $('file').files[0]);
+    formData.append('file', file);
+    const button = event.target.querySelector('button[type="submit"]');
+    button.disabled = true;
+    showMessage('Dokument wird hochgeladen …', false);
     try {
         const doc = await (await request(API, { method: 'POST', body: formData })).json();
         event.target.reset();
-        showMessage('Dokument hochgeladen.', false);
-        await openDocument(doc.id);
+        if (await openDocument(doc.id)) showMessage('Dokument hochgeladen. Der Verarbeitungsstatus wird automatisch aktualisiert.', false);
     } catch (e) {
         showMessage(e.message, true);
+    } finally {
+        button.disabled = false;
     }
 });
 
@@ -276,6 +381,10 @@ $('lookup-form').addEventListener('submit', (event) => {
 // Sendet Autor und Kommentartext als JSON an die API.
 $('comment-form').addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!$('author').value.trim() || !$('text').value.trim()) {
+        showMessage('Bitte Autor und Kommentar ausfüllen.', true);
+        return;
+    }
     try {
         await request(`${API}/${currentId}/comments`, {
             method: 'POST',

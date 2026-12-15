@@ -11,6 +11,12 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DocumentValidator {
 
+    private static final java.util.Map<String, java.util.Set<String>> SUPPORTED_FORMATS = java.util.Map.of(
+            "application/pdf", java.util.Set.of("pdf"),
+            "image/png", java.util.Set.of("png"),
+            "image/jpeg", java.util.Set.of("jpg", "jpeg"),
+            "image/tiff", java.util.Set.of("tif", "tiff"));
+
     private final Logger logger;
 
     // Prüft, ob Dateiname und Dateityp vorhanden sind und die Datei nicht leer ist.
@@ -26,6 +32,12 @@ public class DocumentValidator {
         }
         if (document.getSize() <= 0) {
             reject("Document size must be greater than zero");
+        }
+        String filename = document.getFilename();
+        String extension = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+        var extensions = SUPPORTED_FORMATS.get(document.getContentType());
+        if (extensions == null || !extensions.contains(extension)) {
+            reject("Supported document formats are PDF, PNG, JPEG and TIFF");
         }
     }
 

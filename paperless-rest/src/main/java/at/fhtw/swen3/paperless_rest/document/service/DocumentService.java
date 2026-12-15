@@ -36,6 +36,7 @@ public class DocumentService {
     public DocumentModel uploadDocument(DocumentModel document, byte[] content) {
         documentValidator.validate(document);
         document.setUploadedAt(Instant.now());
+        document.setProcessingStatus("OCR_PENDING");
         DocumentModel saved = documentPersistence.save(document);
         logger.debug("Document {} metadata saved in upload transaction; submitting for OCR", saved.getId());
         try {

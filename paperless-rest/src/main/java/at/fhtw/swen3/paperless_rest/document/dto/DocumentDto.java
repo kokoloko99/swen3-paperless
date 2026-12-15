@@ -9,6 +9,8 @@ public record DocumentDto(
         String filename,
         String contentType,
         long size,
-        Instant uploadedAt
+        Instant uploadedAt,
+        String summary,
+        String processingStatus
 ) {
 }

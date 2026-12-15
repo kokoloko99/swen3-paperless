@@ -10,6 +10,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Prüft gültige und ungültige Dokumentangaben ohne Datenbank.
 class DocumentValidatorTest {
+    @Test void rejectsUnsupportedOrMismatchedFormats() {
+        var text = validDocument();
+        text.setFilename("test.txt");
+        text.setContentType("text/plain");
+        assertThatThrownBy(() -> validator.validate(text)).isInstanceOf(InvalidDocumentException.class);
+        var mismatched = validDocument();
+        mismatched.setFilename("test.exe");
+        assertThatThrownBy(() -> validator.validate(mismatched)).isInstanceOf(InvalidDocumentException.class);
+    }
+
+    @Test void acceptsSupportedFormatsAndUppercaseExtensions() {
+        for (String[] format : new String[][]{{"scan.PDF", "application/pdf"}, {"scan.PNG", "image/png"},
+                {"scan.jpg", "image/jpeg"}, {"scan.jpeg", "image/jpeg"}, {"scan.tif", "image/tiff"}, {"scan.tiff", "image/tiff"}}) {
+            var doc = validDocument();
+            doc.setFilename(format[0]);
+            doc.setContentType(format[1]);
+            assertThatCode(() -> validator.validate(doc)).doesNotThrowAnyException();
+        }
+    }
 
     private final DocumentValidator validator = new DocumentValidator(LoggerFactory.getLogger(DocumentValidator.class));
 

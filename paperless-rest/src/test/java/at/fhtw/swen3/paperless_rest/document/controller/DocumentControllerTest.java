@@ -37,6 +37,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WithMockUser
 class DocumentControllerTest {
 
+    @Test
+    void getReturnsStoredSummary() throws Exception {
+        DocumentModel document = sampleDocument();
+        document.setSummary("Die Rechnung enthält drei Positionen.");
+        when(documentService.getDocument(DOCUMENT_ID)).thenReturn(document);
+        mockMvc.perform(get("/api/v1/documents/{id}", DOCUMENT_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary").value("Die Rechnung enthält drei Positionen."));
+    }
+
     // Prüft den Lösch-Endpunkt und die Weitergabe der Dokument-ID.
     @Test
     void deleteReturnsNoContent() throws Exception {

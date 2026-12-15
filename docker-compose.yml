@@ -175,6 +175,24 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Gemini is a hosted API; this worker is its local service integration.
+  genai-worker:
+    build:
+      context: .
+      dockerfile: paperless-genai-worker/Dockerfile
+    environment:
+      SPRING_RABBITMQ_HOST: rabbitmq
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      LOGGING_FILE_NAME: /logs/genai-worker.json
+      LOGGING_STRUCTURED_FORMAT_FILE: ecs
+    volumes:
+      - application-logs:/logs
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
   # Liefert das Frontend über NGINX auf Port 8081 aus.
   ui:
     build: ./paperless-ui
