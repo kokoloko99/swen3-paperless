@@ -15,6 +15,8 @@ public interface DocumentDtoMapper {
 
     // Übernimmt Dateiname, Typ und Größe der Upload-Datei in das Modell.
     @Mapping(target = "id", ignore = true)
+    @Mapping(target = "summary", ignore = true)
+    @Mapping(target = "processingStatus", ignore = true)
     @Mapping(target = "uploadedAt", ignore = true)
     @Mapping(target = "filename", source = "originalFilename")
     DocumentModel toModel(MultipartFile file);

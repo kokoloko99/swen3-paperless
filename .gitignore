@@ -36,3 +36,6 @@ tmp/
 # Python smoke-test cache
 __pycache__/
 *.pyc
+
+# Local Gemini credentials
+.env

@@ -22,4 +22,10 @@ public class Document extends AuditableEntity {
     private long size;
 
     private Instant uploadedAt;
+
+    @jakarta.persistence.Column(columnDefinition = "text")
+    private String summary;
+
+    @jakarta.persistence.Column(nullable = false, length = 32)
+    private String processingStatus = "UNKNOWN";
 }

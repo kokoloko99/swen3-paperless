@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Paperless</title>
     <!-- Lädt die Gestaltung der Oberfläche. -->
-    <link rel="stylesheet" href="style.css?v=2">
+    <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header>
@@ -18,9 +18,11 @@
     <section>
         <h2>Dokument hochladen</h2>
         <form id="upload-form">
-            <input type="file" id="file" required>
+            <input type="file" id="file" aria-label="Dokumentdatei"
+                   accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,image/png,image/jpeg,image/tiff" required>
             <button type="submit">Hochladen</button>
         </form>
+        <p class="hint">PDF, PNG, JPEG oder TIFF, maximal 1 MB pro Datei.</p>
     </section>
 
     <section>
@@ -37,6 +39,10 @@
     <section id="detail" hidden>
         <h2>Details</h2>
         <dl id="meta"></dl>
+        <p id="processing-status" class="processing-state" aria-live="polite"></p>
+        <button id="refresh-document" type="button">Aktualisieren</button>
+        <h3>Zusammenfassung</h3>
+        <p id="summary" aria-live="polite"></p>
         <!-- Löscht das ausgewählte Dokument einschließlich seiner Kommentare. -->
         <button id="delete-document" type="button" class="danger">Dokument löschen</button>
 
@@ -54,6 +60,6 @@
     <p id="message" role="status"></p>
 </main>
 <!-- Lädt die Funktionen für Anmeldung, API-Aufrufe und Benutzeraktionen. -->
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
