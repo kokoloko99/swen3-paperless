@@ -193,6 +193,28 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Daily external access-log import; uses a separate PostgreSQL schema.
+  batch-worker:
+    build:
+      context: .
+      dockerfile: paperless-batch-worker/Dockerfile
+    environment:
+      BATCH_DATABASE_URL: jdbc:postgresql://postgres:5432/paperless
+      BATCH_DATABASE_USER: paperless
+      BATCH_DATABASE_PASSWORD: paperless
+      BATCH_CRON: ${BATCH_CRON:-0 0 1 * * *}
+      BATCH_INPUT_FOLDER: /data/inbox
+      BATCH_FILENAME_PATTERN: ${BATCH_FILENAME_PATTERN:-access-*.xml}
+      LOGGING_FILE_NAME: /logs/batch-worker.json
+      LOGGING_STRUCTURED_FORMAT_FILE: ecs
+    volumes:
+      - ${BATCH_INPUT_FOLDER:-./tmp/access-logs/inbox}:/data/inbox
+      - application-logs:/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
   # Liefert das Frontend über NGINX auf Port 8081 aus.
   ui:
     build: ./paperless-ui

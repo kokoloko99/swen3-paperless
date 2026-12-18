@@ -23,7 +23,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
@@ -49,6 +49,30 @@ class SummaryMessagingIntegrationTest {
     @Autowired RabbitTemplate template;
     @Autowired DocumentRepository repository;
     @Autowired MockMvc mvc;
+
+    @Test void fullCommentStoryCreatesReadsAndDeletesCommentsForAnExistingDocument() throws Exception {
+        var document = new Document();
+        document.setFilename("comment-story.pdf");
+        document.setSize(1);
+        UUID id = repository.saveAndFlush(document).getId();
+        String path = "/api/v1/documents/" + id + "/comments";
+
+        mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        String response = mvc.perform(post(path)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"author\":\"Anna\",\"text\":\"Rechnung geprüft.\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.author").value("Anna"))
+                .andExpect(jsonPath("$.text").value("Rechnung geprüft."))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String commentId = com.jayway.jsonpath.JsonPath.read(response, "$.id");
+        mvc.perform(get(path)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(commentId));
+        mvc.perform(delete(path + "/" + commentId))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        // The entire story uses real HTTP controllers, services and PostgreSQL persistence.
+        assertThat(repository.existsById(id)).isTrue();
+    }
 
     @Test void unsupportedUploadIsRejectedBeforeDocumentCreation() throws Exception {
         long count = repository.count();

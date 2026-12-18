@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<accessLogs sourceSystem="customer-portal">
+  <access documentId="11111111-1111-4111-8111-111111111111" timestamp="2026-12-17T09:00:00+01:00" action="VIEW"/>
+  <access documentId="11111111-1111-4111-8111-111111111111" timestamp="2026-12-17T09:01:00+01:00" action="DOWNLOAD"/>
+  <access documentId="11111111-1111-4111-8111-111111111111" timestamp="2026-12-17T09:05:00+01:00" action="VIEW"/>
+</accessLogs>

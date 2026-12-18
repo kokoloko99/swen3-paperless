@@ -1,7 +1,7 @@
 # SWEN3 Paperless
 
 Dokumentenverwaltung mit REST-API, Weboberfläche, OCR und Volltextindex.
-Abgabeversion: **v0.3.0**. Java 21 und Spring Boot.
+Sprint 6 (v0.5.0). Java 21 und Spring Boot.
 
 ## Start
 
@@ -93,6 +93,50 @@ bisher die Dokument-Endpunkte; die Kommentar-Endpunkte sind noch zu ergänzen.
 DELETE ist idempotent. Ungültige Angaben liefern 400, fehlende Anmeldung 401,
 fehlende Ressourcen 404 und technische Speicher-/Versandfehler 503.
 
+## Sprint 6 – Integrationstests und Batch
+
+Docker und JDK 21 werden benötigt. In PowerShell im Projektordner ausführen.
+Testcontainers startet PostgreSQL und RabbitMQ. Der REST-Test erstellt, liest und
+löscht einen Kommentar über MockMvc mit Testbenutzer. Der Worker-Test prüft
+XML-Import, Dateifilter, Löschen nach Erfolg und Rollback bei Fehlern.
+
+```powershell
+.\paperless-rest\gradlew.bat -p paperless-rest test --tests "*SummaryMessagingIntegrationTest.fullCommentStory*" --rerun-tasks
+.\paperless-rest\gradlew.bat -p paperless-batch-worker clean check bootJar
+```
+
+Der Worker liest täglich um 01:00 Uhr (Wien) `access-*.xml` aus
+`./tmp/access-logs/inbox`. In `.env` lassen sich `BATCH_CRON` (sechs Felder),
+`BATCH_INPUT_FOLDER` und `BATCH_FILENAME_PATTERN` (Glob) ändern.
+Nur vollständige Dateien in den Eingang legen. Das Wurzelelement `accessLogs`
+braucht `sourceSystem` und mindestens ein leeres `access` mit `documentId` (UUID),
+`timestamp` (ISO 8601 mit Offset) und `action` (VIEW oder DOWNLOAD).
+Nach dem Datenbank-Commit löscht der Worker die Datei. Fehlerhafte Dateien bleiben
+liegen. Erneutes Einspielen oder ein fehlgeschlagenes Löschen kann Duplikate erzeugen.
+
+### Demo mit den [beiden XML-Dateien](examples/access-logs)
+
+Zum Testen mit Standardordner und Standardfilter alle zehn Sekunden einlesen.
+
+```powershell
+$env:BATCH_CRON = '*/10 * * * * *'
+New-Item -ItemType Directory -Force ./tmp/access-logs/inbox
+Copy-Item ./examples/access-logs/*.xml ./tmp/access-logs/inbox/
+docker compose up -d --build batch-worker
+docker compose logs -f batch-worker
+```
+
+Nach zwei `Imported`-Meldungen Strg+C drücken. Die Beispiele ergeben in einer
+leeren Tabelle fünf Zugriffe (3 VIEW, 2 DOWNLOAD). Danach den Zeitplan zurücksetzen.
+
+```powershell
+docker compose exec postgres psql -U paperless -d paperless -c "SELECT * FROM batch.access_log ORDER BY accessed_at"
+docker compose exec postgres psql -U paperless -d paperless -c "SELECT action, count(*) FROM batch.access_log GROUP BY action"
+Get-ChildItem ./tmp/access-logs/inbox
+Remove-Item Env:BATCH_CRON
+docker compose up -d batch-worker
+```
+
 ## Tests und Coverage
 
 Mit laufendem Docker, PostgreSQL und RabbitMQ:
@@ -107,7 +151,7 @@ Unter Linux/macOS `bash paperless-rest/gradlew` statt der BAT-Datei verwenden.
 JUnit und Mockito prüfen Geschäftslogik, Adapter, Nachrichtenverträge und Fehlerfälle.
 MockMvc prüft die API; Testcontainers prüft PostgreSQL einschließlich Kommentar-Cascade.
 `check` erzwingt in jedem Modul mindestens **71 % Zeilenabdeckung**.
-GitHub Actions führt alle drei Module aus und stellt die Berichte als Artefakte bereit.
+GitHub Actions führt alle fünf Java-Module aus und stellt die Berichte als Artefakte bereit.
 
 Berichte je Modul: `build/reports/tests/test/index.html` und
 `build/reports/jacoco/test/html/index.html`.
@@ -117,7 +161,7 @@ Berichte je Modul: `build/reports/tests/test/index.html` und
 - [Repository](https://github.com/kokoloko99/swen3-paperless)
 - [Issues](https://github.com/kokoloko99/swen3-paperless/issues)
 - [Kanban-Board](https://github.com/users/kokoloko99/projects/2)
-- [Release v0.3.0](https://github.com/kokoloko99/swen3-paperless/releases/tag/v0.3.0)
+- [Release v0.5.0](https://github.com/kokoloko99/swen3-paperless/releases/tag/v0.5.0)
 - [Changelog](CHANGELOG.md)
 
 GitFlow: Feature-Branches gehen per PR nach develop, Release-Branches nach main;

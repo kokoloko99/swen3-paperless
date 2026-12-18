@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+- Externe XML-Zugriffsprotokolle täglich in PostgreSQL importieren und nach erfolgreichem Import löschen.
+- Zeitplan, Eingangsordner und Dateimuster konfigurieren.
+- Kommentarablauf und Batch-Import mit Integrationstests prüfen. Die README enthält eine Demo mit SQL-Abfragen.
+
+## [0.4.0] - 2026-12-15
+
+- Gemini-Zusammenfassungen und Verarbeitungsstatus für Dokumente ergänzen.
+
 ## [0.3.0] - 2026-11-25
 
 - Originaldateien im REST-Server in MinIO speichern.

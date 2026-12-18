@@ -3,6 +3,21 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  batch-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test full batch story and enforce coverage
+        run: bash paperless-rest/gradlew -p paperless-batch-worker clean check bootJar --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batch-worker-test-reports
+          path: paperless-batch-worker/build/reports/
   worker:
     runs-on: ubuntu-latest
     steps:
