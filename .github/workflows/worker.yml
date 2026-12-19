@@ -16,7 +16,19 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Test, verify coverage and build
-        run: bash paperless-rest/gradlew -p paperless-${{ matrix.module }} clean check bootJar --no-daemon
+        shell: bash
+        run: |
+          build=(bash paperless-rest/gradlew -p paperless-${{ matrix.module }} clean check bootJar --no-daemon)
+          for attempt in 1 2 3; do
+            if "${build[@]}" 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then exit 0; fi
+            # Only retry dependency resolution. Tests and coverage failures must fail immediately.
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'could not resolve plugin artifact|Could not (resolve all (artifacts|files)|GET |HEAD |download )' "$RUNNER_TEMP/gradle.log"; then
+              exit 1
+            fi
+            echo "::warning::Dependency resolution failed. Retrying with refreshed metadata."
+            sleep $((attempt * 10))
+            if [[ "$attempt" == 1 ]]; then build+=(--refresh-dependencies); fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
