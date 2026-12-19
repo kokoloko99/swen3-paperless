@@ -2,13 +2,12 @@ package at.fhtw.swen3.paperless_rest.document.validation;
 
 import at.fhtw.swen3.paperless_rest.document.exception.InvalidDocumentException;
 import at.fhtw.swen3.paperless_rest.document.models.DocumentModel;
-import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 // Prüft die Pflichtangaben eines hochgeladenen Dokuments.
 @Component
-@RequiredArgsConstructor
+@Slf4j
 public class DocumentValidator {
 
     private static final java.util.Map<String, java.util.Set<String>> SUPPORTED_FORMATS = java.util.Map.of(
@@ -17,7 +16,6 @@ public class DocumentValidator {
             "image/jpeg", java.util.Set.of("jpg", "jpeg"),
             "image/tiff", java.util.Set.of("tif", "tiff"));
 
-    private final Logger logger;
 
     // Prüft, ob Dateiname und Dateityp vorhanden sind und die Datei nicht leer ist.
     public void validate(DocumentModel document) {
@@ -26,6 +24,9 @@ public class DocumentValidator {
         }
         if (document.getFilename() == null || document.getFilename().isBlank()) {
             reject("Document filename must not be blank");
+        }
+        if (document.getFilename().length() > 255) {
+            reject("Document filename must not exceed 255 characters");
         }
         if (document.getContentType() == null || document.getContentType().isBlank()) {
             reject("Document content type must not be blank");
@@ -43,7 +44,7 @@ public class DocumentValidator {
 
     // Protokolliert die ungültige Angabe und wirft eine InvalidDocumentException.
     private void reject(String message) {
-        logger.warn("Document validation failed: {}", message);
+        log.warn("Document validation failed: {}", message);
         throw new InvalidDocumentException(message);
     }
 }

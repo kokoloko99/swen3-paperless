@@ -15,12 +15,6 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class RabbitMqConfiguration {
     @Bean
-    public Declarables processingQueues(@Value("${paperless.processing.queue}") String name) {
-        return new Declarables(QueueBuilder.durable(name).deadLetterExchange("")
-                .deadLetterRoutingKey(name + ".dead").build(), QueueBuilder.durable(name + ".dead").build());
-    }
-
-    @Bean
     public RabbitListenerRetrySettingsCustomizer summaryRetrySettings() {
         return settings -> settings.getExceptionExcludes().add(AmqpRejectAndDontRequeueException.class);
     }

@@ -14,14 +14,11 @@ public class OcrWorker {
     private final DocumentStorage storage;
     private final TextExtractor extractor;
     private final OcrResultPublisher publisher;
-    private final ProcessingStatusPublisher statusPublisher;
 
-    public OcrWorker(DocumentStorage storage, TextExtractor extractor, OcrResultPublisher publisher,
-                     ProcessingStatusPublisher statusPublisher) {
+    public OcrWorker(DocumentStorage storage, TextExtractor extractor, OcrResultPublisher publisher) {
         this.storage = storage;
         this.extractor = extractor;
         this.publisher = publisher;
-        this.statusPublisher = statusPublisher;
     }
 
     @RabbitListener(queues = "${paperless.ocr.queue}")
@@ -44,12 +41,10 @@ public class OcrWorker {
         } catch (RuntimeException ex) {
             throw new AmqpRejectAndDontRequeueException("Invalid OCR message", ex);
         }
-        statusPublisher.publish(id, "OCR_PROCESSING");
         byte[] original = storage.load(id);
         if (original.length == 0) throw new ProcessingException("Original document is empty", null);
         String text = extractor.extract(original, type);
         publisher.publish(new OcrResult(id, filename, type, text));
-        statusPublisher.publish(id, "SUMMARY_PENDING");
         logger.info("OCR document {} loaded from MinIO, recognized and submitted for indexing ({} characters)", id, text.length());
     }
 }

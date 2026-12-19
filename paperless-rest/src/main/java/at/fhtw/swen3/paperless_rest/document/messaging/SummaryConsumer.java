@@ -25,13 +25,16 @@ public class SummaryConsumer {
     public void process(Message message) {
         UUID id;
         String summary;
+        boolean failed;
         try {
             var p = message.getMessageProperties();
             String rawId = (String) p.getHeaders().get("documentId");
             id = UUID.fromString(rawId);
             summary = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(message.getBody())).toString();
+            failed = Boolean.TRUE.equals(p.getHeaders().get("processingFailed"));
             if (!id.toString().equals(rawId) || !"1".equals(p.getHeaders().get("schemaVersion"))
-                    || !"text/plain".equals(p.getContentType()) || summary.isBlank() || summary.length() > 12000) {
+                    || !"text/plain".equals(p.getContentType())
+                    || (failed ? !summary.isEmpty() : summary.isBlank() || summary.length() > 12000)) {
                 throw new IllegalArgumentException("Invalid summary metadata or text");
             }
         } catch (RuntimeException | CharacterCodingException ex) {
@@ -39,12 +42,12 @@ public class SummaryConsumer {
             throw new AmqpRejectAndDontRequeueException("Invalid summary message", ex);
         }
         try {
-            int updated = repository.storeSummaryIfAbsent(id, summary);
+            int updated = failed ? repository.markProcessingFailed(id) : repository.storeSummaryIfAbsent(id, summary);
             if (updated == 0 && !repository.existsById(id)) {
                 // Upload may still be committing. Retry boundedly; never recreate a deleted document.
                 throw new IllegalStateException("Summary target document is not available");
             }
-            log.info("Summary update for document {} affected {} rows (duplicate if zero)", id, updated);
+            log.info("Processing result for document {}: failed={}, affected {} rows", id, failed, updated);
         } catch (RuntimeException ex) {
             log.error("Summary persistence failed for document {} ({})", id, ex.getClass().getSimpleName());
             throw ex;

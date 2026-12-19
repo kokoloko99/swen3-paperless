@@ -2,7 +2,6 @@ package at.fhtw.swen3.paperless_rest.comment.validation;
 
 import at.fhtw.swen3.paperless_rest.comment.exception.InvalidCommentException;
 import at.fhtw.swen3.paperless_rest.comment.models.CommentModel;
-import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
@@ -13,7 +12,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 // Prüft die Kommentarregeln direkt ohne simulierte Abhängigkeiten.
 class CommentValidatorTest {
 
-    private final CommentValidator validator = new CommentValidator(LoggerFactory.getLogger(CommentValidator.class));
+    private final CommentValidator validator = new CommentValidator();
+
+    @Test void enforcesDatabaseAuthorLengthBoundary() {
+        var comment = validComment();
+        comment.setAuthor("a".repeat(255));
+        assertThatCode(() -> validator.validate(comment)).doesNotThrowAnyException();
+        comment.setAuthor("a".repeat(256));
+        assertThatThrownBy(() -> validator.validate(comment)).isInstanceOf(InvalidCommentException.class);
+    }
 
     private CommentModel validComment() {
         CommentModel comment = new CommentModel();

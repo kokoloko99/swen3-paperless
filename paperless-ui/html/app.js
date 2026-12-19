@@ -1,31 +1,25 @@
-// Die relative API-Adresse wird von NGINX an das Backend weitergeleitet.
 const API = '/api/v1/documents';
 const STORAGE_KEY = 'paperless-document-ids';
 
-// Legt die Adresse und die Browser-Anwendung für den Keycloak-Login fest.
 const AUTH = 'http://localhost:8082/realms/paperless/protocol/openid-connect';
 const CLIENT_ID = 'paperless-ui';
 const REDIRECT_URI = window.location.origin + '/';
 const TOKEN_KEY = 'paperless-token';
 
-// Wandelt Bytes in eine Zeichenfolge um, die sicher in eine URL passt.
 function base64Url(bytes) {
     return btoa(String.fromCharCode(...new Uint8Array(bytes)))
         .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-// Erzeugt einen zufälligen Wert für die Absicherung des Logins.
 function randomString() {
     return base64Url(crypto.getRandomValues(new Uint8Array(32)));
 }
 
-// Liest den gespeicherten Token nur dann aus, wenn er noch gültig ist.
 function getToken() {
     const stored = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null');
     return stored && stored.expiresAt > Date.now() ? stored : null;
 }
 
-// Bereitet den geschützten Login mit PKCE vor und öffnet die Keycloak-Anmeldeseite.
 async function login() {
     const verifier = randomString();
     const state = randomString();
@@ -44,7 +38,6 @@ async function login() {
     window.location.assign(`${AUTH}/auth?${params}`);
 }
 
-// Prüft die Login-Rückkehr und tauscht den Anmeldecode gegen Tokens aus.
 async function handleLoginCallback() {
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
@@ -78,7 +71,6 @@ async function handleLoginCallback() {
     }
 }
 
-// Entfernt den lokalen Token und meldet den Benutzer bei Keycloak ab.
 function logout() {
     const token = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null');
     localStorage.removeItem(TOKEN_KEY);
@@ -86,38 +78,22 @@ function logout() {
     if (token && token.idToken) {
         params.set('id_token_hint', token.idToken);
     }
-    window.location.assign(`${AUTH.replace('/protocol/openid-connect', '')}/protocol/openid-connect/logout?${params}`);
+    window.location.assign(`${AUTH}/logout?${params}`);
 }
-// Sucht ein HTML-Element über seine ID.
 const $ = (id) => document.getElementById(id);
 let currentId = null;
 let documentRequestVersion = 0;
-let pollTimer = null;
-
-const PROCESSING_LABELS = {
-    UNKNOWN: 'Für dieses ältere Dokument liegt kein Verarbeitungsstatus vor.',
-    OCR_PENDING: 'Dokument hochgeladen. Die Texterkennung wartet auf Verarbeitung.',
-    OCR_PROCESSING: 'Der Dokumenttext wird erkannt …',
-    SUMMARY_PENDING: 'Der Text ist erkannt. Die Zusammenfassung wartet auf Verarbeitung.',
-    SUMMARIZING: 'Der Text ist erkannt. Die Zusammenfassung wird erstellt …',
-    COMPLETED: 'Die Zusammenfassung ist fertig.',
-    OCR_FAILED: 'Die Texterkennung ist fehlgeschlagen. Bitte Dateiformat und Dateiinhalt prüfen.',
-    SUMMARY_FAILED: 'Die Zusammenfassung konnte nicht erstellt werden. Bitte das Dokument später erneut hochladen.',
-};
-const ACTIVE_STATUSES = new Set(['OCR_PENDING', 'OCR_PROCESSING', 'SUMMARY_PENDING', 'SUMMARIZING']);
 const SUPPORTED_FILES = new Map([
     ['pdf', 'application/pdf'], ['png', 'image/png'], ['jpg', 'image/jpeg'],
     ['jpeg', 'image/jpeg'], ['tif', 'image/tiff'], ['tiff', 'image/tiff'],
 ]);
 
-// Zeigt eine Erfolgs- oder Fehlermeldung auf der Oberfläche an.
 function showMessage(text, isError) {
     const el = $('message');
     el.textContent = text;
     el.className = isError ? 'error' : 'ok';
 }
 
-// Ruft die API mit dem Bearer-Token auf und meldet fehlgeschlagene Anfragen.
 async function request(url, options = {}) {
     const token = getToken();
     if (!token) {
@@ -125,17 +101,13 @@ async function request(url, options = {}) {
         throw new Error('Bitte anmelden.');
     }
     const headers = { ...options.headers, Authorization: 'Bearer ' + token.accessToken };
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 25000);
     let response;
     try {
-        response = await fetch(url, { ...options, headers, signal: controller.signal });
+        response = await fetch(url, { ...options, headers, signal: AbortSignal.timeout(25000) });
     } catch (error) {
-        throw new Error(error.name === 'AbortError'
+        throw new Error(error.name === 'TimeoutError'
             ? 'Die Anfrage dauert zu lange. Bitte später erneut versuchen.'
             : 'Der Server ist nicht erreichbar. Bitte Verbindung prüfen und erneut versuchen.');
-    } finally {
-        clearTimeout(timeout);
     }
     if (response.status === 401) {
         localStorage.removeItem(TOKEN_KEY);
@@ -155,17 +127,15 @@ async function request(url, options = {}) {
             ? 'Der Dienst ist vorübergehend nicht verfügbar. Bitte später erneut versuchen.'
             : 'Die Anfrage konnte nicht ausgeführt werden. Bitte erneut versuchen.'));
     }
-    return response;
+    return response.status === 204 ? null : response.json();
 }
 
-// Liest die gemerkten Dokumente aus dem Speicher dieses Browsers.
 function loadIds() {
     return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
         .map((entry) => typeof entry === 'string' ? { id: entry, filename: '' } : entry)
         .filter((document) => document && typeof document.id === 'string');
 }
 
-// Merkt sich ID und Dateiname eines Dokuments und aktualisiert die Liste.
 function rememberId(id, filename) {
     const ids = loadIds().filter((document) => document.id !== id);
     ids.unshift({ id, filename });
@@ -173,52 +143,40 @@ function rememberId(id, filename) {
     renderList();
 }
 
-// Erstellt die sichtbare Dokumentliste mit anklickbaren Einträgen.
 function renderList() {
-    const list = $('document-list');
+    renderDocuments('document-list', loadIds());
+}
+
+function renderDocuments(listId, documents) {
+    const list = $(listId);
     list.replaceChildren();
-    for (const { id, filename } of loadIds()) {
+    for (const { id, filename } of documents) {
         const li = document.createElement('li');
-        const link = document.createElement('a');
+        const link = document.createElement('button');
         link.textContent = filename || `Dokument ${id.slice(0, 8)}…`;
-        link.title = `ID: ${id}`;
+        link.className = 'document';
         link.addEventListener('click', () => openDocument(id));
         li.append(link);
         list.append(li);
     }
 }
 
-// Lädt fehlende Dateinamen für bereits gemerkte Dokumente nach.
-async function loadDocumentNames() {
-    for (const { id } of loadIds().filter((document) => !document.filename)) {
-        try {
-            const doc = await (await request(`${API}/${encodeURIComponent(id)}`)).json();
-            rememberId(doc.id, doc.filename);
-        } catch (e) {
-            console.warn(`Could not load document ${id}`, e);
-        }
-    }
-}
-
-// Lädt Dokumentdaten und Kommentare und zeigt sie oder eine Fehlermeldung an.
-async function openDocument(id) {
+async function openDocument(id, uploaded) {
     const version = ++documentRequestVersion;
-    clearTimeout(pollTimer);
     currentId = null;
     $('detail').hidden = true;
     showMessage('Dokument wird geladen …', false);
     try {
-        const doc = await (await request(`${API}/${encodeURIComponent(id)}`)).json();
+        const doc = uploaded ?? await request(`${API}/${encodeURIComponent(id)}`);
         if (version !== documentRequestVersion) return false;
         currentId = doc.id;
         rememberId(doc.id, doc.filename);
         renderMeta(doc);
-        renderProcessing(doc);
+        watchProcessing(doc, version);
         $('detail').hidden = false;
         await loadComments();
         if (version !== documentRequestVersion) return false;
         showMessage('', false);
-        scheduleStatusRefresh(doc, version);
         return true;
     } catch (e) {
         if (version !== documentRequestVersion) return false;
@@ -228,39 +186,29 @@ async function openDocument(id) {
     }
 }
 
-function renderProcessing(doc) {
-    const status = doc.processingStatus || (doc.summary ? 'COMPLETED' : 'UNKNOWN');
-    $('processing-status').textContent = PROCESSING_LABELS[status] || PROCESSING_LABELS.UNKNOWN;
-    $('processing-status').className = 'processing-state'
-        + (status.endsWith('_FAILED') ? ' error' : status === 'COMPLETED' ? ' ok' : '');
-    $('summary').textContent = doc.summary || (status.endsWith('_FAILED')
-        ? 'Keine Zusammenfassung verfügbar.'
-        : 'Noch keine Zusammenfassung verfügbar.');
-}
+async function watchProcessing(doc, version) {
+    const status = $('processing-status');
+    const active = () => version === documentRequestVersion && currentId === doc.id && !$('detail').hidden;
+    status.className = 'processing';
+    status.textContent = 'In Bearbeitung';
+    $('summary').textContent = 'Die Zusammenfassung erscheint hier automatisch.';
 
-function scheduleStatusRefresh(doc, version, delay = 2000) {
-    if (!ACTIVE_STATUSES.has(doc.processingStatus) || currentId !== doc.id || version !== documentRequestVersion) return;
-    clearTimeout(pollTimer);
-    pollTimer = setTimeout(async () => {
+    while (doc.processingStatus === 'PROCESSING' && !doc.summary) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        if (!active()) return;
         try {
-            const latest = await (await request(`${API}/${encodeURIComponent(doc.id)}`)).json();
-            if (currentId !== doc.id || version !== documentRequestVersion) return;
-            renderProcessing(latest);
-            scheduleStatusRefresh(latest, version);
-        } catch (error) {
-            if (currentId !== doc.id || version !== documentRequestVersion) return;
-            $('processing-status').textContent = error.message + ' Der Status wird erneut abgefragt.';
-            $('processing-status').className = 'processing-state error';
-            scheduleStatusRefresh(doc, version, 10000);
+            doc = await request(`${API}/${doc.id}`);
+        } catch {
+            if (active()) $('summary').textContent = 'Status momentan nicht erreichbar. Neuer Versuch folgt.';
         }
-    }, delay);
+        if (!active()) return;
+    }
+    const failed = doc.processingStatus === 'FAILED';
+    status.className = failed ? 'failed' : 'completed';
+    status.textContent = failed ? 'Fehlgeschlagen' : 'Fertig';
+    $('summary').textContent = doc.summary || 'Die Texterkennung oder Zusammenfassung ist fehlgeschlagen. Bitte später erneut hochladen.';
 }
 
-$('refresh-document').addEventListener('click', () => {
-    if (currentId) openDocument(currentId);
-});
-
-// Schreibt die Metadaten des Dokuments in den Detailbereich.
 function renderMeta(doc) {
     const meta = $('meta');
     meta.replaceChildren();
@@ -280,10 +228,9 @@ function renderMeta(doc) {
     }
 }
 
-// Lädt die Kommentare und zeigt sie mit ihren Löschbuttons an.
 async function loadComments() {
     const id = currentId;
-    const comments = await (await request(`${API}/${id}/comments`)).json();
+    const comments = await request(`${API}/${id}/comments`);
     if (currentId !== id) return;
     const list = $('comments');
     list.replaceChildren();
@@ -300,7 +247,6 @@ async function loadComments() {
     }
 }
 
-// Löscht den Kommentar über die API und lädt danach die Liste neu.
 async function deleteComment(commentId) {
     try {
         await request(`${API}/${currentId}/comments/${commentId}`, { method: 'DELETE' });
@@ -310,7 +256,6 @@ async function deleteComment(commentId) {
     }
 }
 
-// Löscht das Dokument samt Kommentaren und entfernt es aus der gemerkten Liste.
 $('delete-document').addEventListener('click', async () => {
     const id = currentId;
     if (!id || !window.confirm('Dokument und alle zugehörigen Kommentare wirklich löschen?')) {
@@ -322,7 +267,6 @@ $('delete-document').addEventListener('click', async () => {
         await request(`${API}/${encodeURIComponent(id)}`, { method: 'DELETE' });
         localStorage.setItem(STORAGE_KEY, JSON.stringify(loadIds().filter((doc) => doc.id !== id)));
         if (currentId === id) {
-            clearTimeout(pollTimer);
             documentRequestVersion++;
             currentId = null;
             $('detail').hidden = true;
@@ -330,6 +274,7 @@ $('delete-document').addEventListener('click', async () => {
             $('meta').replaceChildren();
         }
         renderList();
+        $('search-results').replaceChildren();
         showMessage('Dokument und zugehörige Kommentare gelöscht.', false);
     } catch (e) {
         showMessage(e.message, true);
@@ -338,11 +283,14 @@ $('delete-document').addEventListener('click', async () => {
     }
 });
 
-// Sendet die ausgewählte Datei als FormData an die Upload-API.
 $('upload-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const file = $('file').files[0];
     if (!file) return;
+    if (file.name.length > 255) {
+        showMessage('Der Dateiname darf maximal 255 Zeichen lang sein.', true);
+        return;
+    }
     const extension = file.name.split('.').pop().toLowerCase();
     if (!SUPPORTED_FILES.has(extension) || (file.type && file.type !== SUPPORTED_FILES.get(extension))) {
         showMessage('Dieses Dateiformat wird nicht unterstützt. Erlaubt sind PDF, PNG, JPEG und TIFF.', true);
@@ -362,9 +310,9 @@ $('upload-form').addEventListener('submit', async (event) => {
     button.disabled = true;
     showMessage('Dokument wird hochgeladen …', false);
     try {
-        const doc = await (await request(API, { method: 'POST', body: formData })).json();
+        const doc = await request(API, { method: 'POST', body: formData });
         event.target.reset();
-        if (await openDocument(doc.id)) showMessage('Dokument hochgeladen. Der Verarbeitungsstatus wird automatisch aktualisiert.', false);
+        await openDocument(doc.id, doc);
     } catch (e) {
         showMessage(e.message, true);
     } finally {
@@ -372,13 +320,20 @@ $('upload-form').addEventListener('submit', async (event) => {
     }
 });
 
-// Öffnet das Dokument mit der eingegebenen ID.
-$('lookup-form').addEventListener('submit', (event) => {
+$('search-form').addEventListener('submit', async (event) => {
     event.preventDefault();
-    openDocument($('lookup-id').value.trim());
+    const query = $('search-query').value.trim();
+    if (!query) return showMessage('Bitte einen Suchbegriff eingeben.', true);
+    $('search-results').replaceChildren();
+    try {
+        const results = await request(`${API}?query=${encodeURIComponent(query)}`);
+        renderDocuments('search-results', results);
+        showMessage(`${results.length} Treffer (maximal 50).`, false);
+    } catch (error) {
+        showMessage(error.message, true);
+    }
 });
 
-// Sendet Autor und Kommentartext als JSON an die API.
 $('comment-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!$('author').value.trim() || !$('text').value.trim()) {
@@ -399,10 +354,8 @@ $('comment-form').addEventListener('submit', async (event) => {
     }
 });
 
-// Verbindet den Abmeldebutton mit der Logout-Funktion.
 $('logout').addEventListener('click', logout);
 
-// Verarbeitet beim Start den Login und lädt danach die Oberfläche.
 (async () => {
     await handleLoginCallback();
     if (!getToken()) {
@@ -411,5 +364,4 @@ $('logout').addEventListener('click', logout);
     }
     $('app').hidden = false;
     renderList();
-    await loadDocumentNames();
 })();

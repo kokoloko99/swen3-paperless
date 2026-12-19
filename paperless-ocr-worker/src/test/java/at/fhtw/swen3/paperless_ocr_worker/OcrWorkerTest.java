@@ -9,8 +9,7 @@ class OcrWorkerTest {
     DocumentStorage storage = mock(DocumentStorage.class);
     TextExtractor extractor = mock(TextExtractor.class);
     OcrResultPublisher publisher = mock(OcrResultPublisher.class);
-    ProcessingStatusPublisher statuses = mock(ProcessingStatusPublisher.class);
-    OcrWorker worker = new OcrWorker(storage, extractor, publisher, statuses);
+    OcrWorker worker = new OcrWorker(storage, extractor, publisher);
     String id = UUID.randomUUID().toString();
     byte[] original = new byte[]{1,2};
     @BeforeEach void prepareOriginal() { when(storage.load(id)).thenReturn(original); }
@@ -25,8 +24,7 @@ class OcrWorkerTest {
     @Test void loadsExtractsAndPublishesInOrder() {
         Message m = message(); when(extractor.extract(original, "application/pdf")).thenReturn("Invoice");
         worker.process(m);
-        var order = inOrder(statuses, storage, extractor, publisher);
-        order.verify(statuses).publish(id, "OCR_PROCESSING");
+        var order = inOrder(storage, extractor, publisher);
         order.verify(storage).load(id);
         order.verify(extractor).extract(original, "application/pdf");
         order.verify(publisher).publish(new OcrResult(id, "scan.pdf", "application/pdf", "Invoice"));

@@ -5,7 +5,6 @@ import at.fhtw.swen3.paperless_rest.document.models.DocumentModel;
 import at.fhtw.swen3.paperless_rest.document.persistence.DocumentPersistence;
 import at.fhtw.swen3.paperless_rest.document.exception.InvalidDocumentException;
 import at.fhtw.swen3.paperless_rest.document.validation.DocumentValidator;
-import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,10 +49,9 @@ class DocumentServiceTest {
     void setUp() {
         documentService = new DocumentService(
                 documentPersistence,
-                new DocumentValidator(LoggerFactory.getLogger(DocumentValidator.class)),
+                new DocumentValidator(),
                 ocrPublisher,
-                documentStorage,
-                LoggerFactory.getLogger(DocumentService.class));
+                documentStorage);
     }
 
     // Prüft Zeitstempel, Speicherung und Übergabe des Dateiinhalts an den Publisher.
@@ -77,7 +75,6 @@ class DocumentServiceTest {
         verify(documentPersistence).save(captor.capture());
         assertThat(captor.getValue().getFilename()).isEqualTo("HelloWorld.pdf");
         assertThat(captor.getValue().getUploadedAt()).isNotNull();
-        assertThat(captor.getValue().getProcessingStatus()).isEqualTo("OCR_PENDING");
         assertThat(result.getId()).isEqualTo(savedId);
         var order = org.mockito.Mockito.inOrder(documentStorage, ocrPublisher);
         order.verify(documentStorage).store(savedId.toString(), new byte[]{1, 2, 3}, "application/pdf");

@@ -23,26 +23,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Testcontainers
 class DocumentRepositoryTest {
 
-    @Test void processingEventsDoNotRegressTheStageOrOverwriteCompletedSummary() {
-        var document = new Document();
-        document.setFilename("status.pdf");
-        document.setSize(1);
-        document.setProcessingStatus("OCR_PENDING");
-        UUID id = documentRepository.saveAndFlush(document).getId();
-        assertThat(documentRepository.storeProcessingStatus(id, "OCR_PROCESSING")).isEqualTo(1);
-        assertThat(documentRepository.storeProcessingStatus(id, "SUMMARY_PENDING")).isEqualTo(1);
-        assertThat(documentRepository.storeProcessingStatus(id, "OCR_PROCESSING")).isZero();
-        assertThat(documentRepository.storeProcessingStatus(id, "SUMMARIZING")).isEqualTo(1);
-        assertThat(documentRepository.storeProcessingStatus(id, "SUMMARY_PENDING")).isZero();
-        assertThat(documentRepository.storeProcessingStatus(id, "OCR_FAILED")).isZero();
-        assertThat(documentRepository.storeProcessingStatus(id, "OCR_PROCESSING")).isZero();
-        assertThat(documentRepository.storeProcessingStatus(id, "SUMMARY_FAILED")).isEqualTo(1);
-        assertThat(documentRepository.storeSummaryIfAbsent(id, "Summary")).isEqualTo(1);
-        assertThat(documentRepository.storeProcessingStatus(id, "SUMMARY_FAILED")).isZero();
-        assertThat(documentRepository.storeProcessingStatus(id, "SUMMARIZING")).isZero();
-        assertThat(documentRepository.findById(id).orElseThrow().getProcessingStatus()).isEqualTo("COMPLETED");
-    }
-
     @Test
     void summaryUpdateIsIdempotentAndDoesNotRecreateDeletedDocuments() {
         Document document = new Document();
@@ -50,7 +30,12 @@ class DocumentRepositoryTest {
         document.setSize(1);
         documentRepository.saveAndFlush(document);
         UUID id = document.getId();
+        assertThat(documentRepository.markProcessingFailed(id)).isEqualTo(1);
+        assertThat(documentRepository.markProcessingFailed(id)).isZero();
+        assertThat(documentRepository.findById(id).orElseThrow().getProcessingStatus()).isEqualTo("FAILED");
         assertThat(documentRepository.storeSummaryIfAbsent(id, "Zusammenfassung €")).isEqualTo(1);
+        assertThat(documentRepository.markProcessingFailed(id)).isZero();
+        assertThat(documentRepository.findById(id).orElseThrow().getProcessingStatus()).isEqualTo("COMPLETED");
         assertThat(documentRepository.storeSummaryIfAbsent(id, "duplicate")).isZero();
         assertThat(documentRepository.findById(id).orElseThrow().getSummary()).isEqualTo("Zusammenfassung €");
         documentRepository.deleteById(id);

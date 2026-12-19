@@ -16,12 +16,10 @@ public class GenaiWorker {
     private static final Logger log = LoggerFactory.getLogger(GenaiWorker.class);
     private final SummaryGenerator generator;
     private final SummaryPublisher publisher;
-    private final ProcessingStatusPublisher statusPublisher;
 
-    public GenaiWorker(SummaryGenerator generator, SummaryPublisher publisher, ProcessingStatusPublisher statusPublisher) {
+    public GenaiWorker(SummaryGenerator generator, SummaryPublisher publisher) {
         this.generator = generator;
         this.publisher = publisher;
-        this.statusPublisher = statusPublisher;
     }
 
     @RabbitListener(queues = "${paperless.genai.queue}")
@@ -41,14 +39,8 @@ public class GenaiWorker {
             throw new AmqpRejectAndDontRequeueException("Invalid GenAI message", ex);
         }
         log.info("Generating summary for document {} ({} characters)", id, text.length());
-        try {
-            statusPublisher.publish(id, "SUMMARIZING");
-            String summary = generator.summarize(text);
-            publisher.publish(id, summary);
-            log.info("Summary for document {} published ({} characters)", id, summary.length());
-        } catch (RuntimeException ex) {
-            log.warn("Summary processing failed for document {} ({})", id, ex.getClass().getSimpleName());
-            throw ex;
-        }
+        String summary = generator.summarize(text);
+        publisher.publish(id, summary);
+        log.info("Summary for document {} published ({} characters)", id, summary.length());
     }
 }

@@ -23,8 +23,8 @@ button.danger { background: #b43a35; }
 ul { list-style: none; padding: 0; margin: 0; }
 li { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .65rem .75rem; border-bottom: 1px solid #e8edf3; }
 #document-list li { margin: .35rem 0; border: 1px solid #e8edf3; border-radius: 7px; background: #f8fafc; }
-li a { overflow-wrap: anywhere; color: #1e5a88; cursor: pointer; text-decoration: none; }
-li a:hover { text-decoration: underline; }
+button.document { background: transparent; padding: 0; text-align: left; overflow-wrap: anywhere; color: #1e5a88; cursor: pointer; text-decoration: none; }
+button.document:hover { text-decoration: underline; }
 /* Zeigt die Bezeichnungen und Werte der Dokumentdaten nebeneinander an. */
 dl { display: grid; grid-template-columns: 105px 1fr; gap: .55rem .8rem; margin: 0; }
 dt { color: #607086; font-weight: bold; }
@@ -32,16 +32,33 @@ dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 /* Zeigt Fehler rot und Erfolgsmeldungen grün an. */
 #message { min-height: 1.5rem; margin: 0; font-weight: bold; }
 #message.error { color: #b3261e; }
+#processing-status {
+    display: flex; align-items: center; gap: .75rem; margin: 0 0 1.25rem;
+    padding: .8rem 1rem; border-radius: 8px; border-left: 5px solid;
+    font-size: 1.15rem; font-weight: 700;
+}
+#processing-status::before {
+    display: grid; place-items: center; width: 1.35rem; height: 1.35rem;
+    border-radius: 50%; font-size: 1rem; line-height: 1;
+}
+.processing { background: #fff3cc; color: #804900; }
+.processing::before { content: ''; border: 3px solid; border-right-color: transparent; }
+.completed { background: #dcf6e8; color: #10623d; }
+.completed::before { content: '✓'; background: #10623d; color: white; }
+.failed { background: #ffe5e5; color: #9c1c26; }
+.failed::before { content: '!'; background: #9c1c26; color: white; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+    .processing::before { animation: spin 1s linear infinite; }
+}
 #message.ok { color: #237447; }
 .hint { margin: .5rem 0 0; color: #607086; font-size: .9rem; }
-.processing-state { padding: .65rem .8rem; border-radius: 7px; background: #eaf3fb; }
-.processing-state.error { color: #9c2521; background: #fcebea; }
-.processing-state.ok { color: #205d37; background: #e7f4ec; }
 #summary { white-space: pre-wrap; overflow-wrap: anywhere; }
-#refresh-document { margin-bottom: .75rem; }
 button:disabled { opacity: .6; cursor: wait; }
 /* Ordnet die Bereiche auf kleinen Bildschirmen untereinander an. */
 @media (max-width: 700px) {
-    main { grid-template-columns: 1fr; margin: 1rem auto; }
+    section { padding: 1rem; }
+    input { max-width: 100%; }
+    main { grid-template-columns: minmax(0, 1fr); margin: 1rem auto; }
     #app > section:first-child, #message { grid-column: auto; }
 }

@@ -1,5 +1,6 @@
 package at.fhtw.swen3.paperless_rest.comment.persistence;
 
+import at.fhtw.swen3.paperless_rest.common.persistence.DatabaseAccess;
 import at.fhtw.swen3.paperless_rest.comment.models.CommentModel;
 import at.fhtw.swen3.paperless_rest.comment.persistence.entity.Comment;
 import at.fhtw.swen3.paperless_rest.comment.persistence.mapper.CommentMapper;
@@ -9,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
-import org.slf4j.LoggerFactory;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -39,7 +39,7 @@ class CommentPersistenceAdapterTest {
         adapter = new CommentPersistenceAdapter(
                 commentRepository,
                 Mappers.getMapper(CommentMapper.class),
-                LoggerFactory.getLogger(CommentPersistenceAdapter.class));
+                new DatabaseAccess());
     }
 
     private Comment entity(UUID id) {

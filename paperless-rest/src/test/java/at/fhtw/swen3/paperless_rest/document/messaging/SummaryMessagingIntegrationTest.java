@@ -23,7 +23,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
@@ -50,6 +50,41 @@ class SummaryMessagingIntegrationTest {
     @Autowired DocumentRepository repository;
     @Autowired MockMvc mvc;
 
+    @Test void failureIsVisibleThroughRestAndCannotOverwriteALaterSuccess() throws Exception {
+        var document = new Document();
+        document.setFilename("status.pdf");
+        document.setSize(1);
+        UUID id = repository.saveAndFlush(document).getId();
+        mvc.perform(get("/api/v1/documents/{id}", id))
+                .andExpect(jsonPath("$.processingStatus").value("PROCESSING"));
+        var properties = new MessageProperties();
+        properties.setContentType("text/plain");
+        properties.setHeader("documentId", id.toString());
+        properties.setHeader("schemaVersion", "1");
+        properties.setHeader("processingFailed", true);
+        var failure = new Message(new byte[0], properties);
+        template.send("sprint5.summary", failure);
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(repository.findById(id).orElseThrow().getProcessingStatus()).isEqualTo("FAILED"));
+        mvc.perform(get("/api/v1/documents/{id}", id))
+                .andExpect(jsonPath("$.processingStatus").value("FAILED"));
+        send(id, "Recovered summary");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(repository.findById(id).orElseThrow().getProcessingStatus()).isEqualTo("COMPLETED"));
+        template.send("sprint5.summary", failure);
+        // A following message proves the preceding failure was consumed before checking the result.
+        var next = new Document();
+        next.setFilename("barrier.pdf");
+        next.setSize(1);
+        UUID nextId = repository.saveAndFlush(next).getId();
+        send(nextId, "Barrier");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(repository.findById(nextId).orElseThrow().getSummary()).isEqualTo("Barrier"));
+        mvc.perform(get("/api/v1/documents/{id}", id))
+                .andExpect(jsonPath("$.processingStatus").value("COMPLETED"))
+                .andExpect(jsonPath("$.summary").value("Recovered summary"));
+    }
+
     @Test void fullCommentStoryCreatesReadsAndDeletesCommentsForAnExistingDocument() throws Exception {
         var document = new Document();
         document.setFilename("comment-story.pdf");
@@ -58,16 +93,16 @@ class SummaryMessagingIntegrationTest {
         String path = "/api/v1/documents/" + id + "/comments";
 
         mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
-        String response = mvc.perform(post(path)
+        String response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path)
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
                         .content("{\"author\":\"Anna\",\"text\":\"Rechnung geprüft.\"}"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.author").value("Anna"))
                 .andExpect(jsonPath("$.text").value("Rechnung geprüft."))
-                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        String commentId = com.jayway.jsonpath.JsonPath.read(response, "$.id");
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        String commentId = new tools.jackson.databind.json.JsonMapper().readTree(response).path("id").asString();
         mvc.perform(get(path)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(commentId));
-        mvc.perform(delete(path + "/" + commentId))
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(path + "/" + commentId))
                 .andExpect(status().isNoContent());
         mvc.perform(get(path)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         // The entire story uses real HTTP controllers, services and PostgreSQL persistence.
@@ -80,25 +115,6 @@ class SummaryMessagingIntegrationTest {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/documents").file(file))
                 .andExpect(status().isBadRequest());
         assertThat(repository.count()).isEqualTo(count);
-    }
-
-    @Test void processingEventsAreStoredAndReturnedThroughRest() throws Exception {
-        var document = new Document();
-        document.setFilename("processing.pdf");
-        document.setSize(1);
-        document.setProcessingStatus("OCR_PENDING");
-        UUID id = repository.saveAndFlush(document).getId();
-        var properties = new MessageProperties();
-        properties.setContentType("text/plain");
-        properties.setHeader("documentId", id.toString());
-        properties.setHeader("schemaVersion", "1");
-        for (var stage : java.util.List.of("OCR_PROCESSING", "SUMMARIZING", "SUMMARY_FAILED")) {
-            template.send("paperless.processing.v1", new Message(stage.getBytes(StandardCharsets.UTF_8), properties));
-            await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                    assertThat(repository.findById(id).orElseThrow().getProcessingStatus()).isEqualTo(stage));
-        }
-        mvc.perform(get("/api/v1/documents/{id}", id)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.processingStatus").value("SUMMARY_FAILED"));
     }
 
     private void send(UUID id, String text) {
@@ -120,8 +136,7 @@ class SummaryMessagingIntegrationTest {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(repository.findById(id).orElseThrow().getSummary()).isEqualTo("Drei Rechnungspositionen."));
         mvc.perform(get("/api/v1/documents/{id}", id))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.summary").value("Drei Rechnungspositionen."))
-                .andExpect(jsonPath("$.processingStatus").value("COMPLETED"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.summary").value("Drei Rechnungspositionen."));
     }
 
     @Test void lateResultForDeletedDocumentIsRetainedInDeadLetterQueue() {

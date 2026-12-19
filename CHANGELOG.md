@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-19
+
+- OCR-Text und Dateinamen über REST und die Weboberfläche auf Port 80 durchsuchen.
+- Den Verarbeitungsstatus und die Zusammenfassung automatisch aktualisieren.
+- Statusmeldungen vereinfachen und gemeinsame Fehlerbehandlung für Datenbankzugriffe nutzen.
+- Die fünf Java-Module mit einer gemeinsamen CI-Matrix prüfen und Maven Central für die Plugin-Auflösung ergänzen.
+
 ## [0.5.0] - 2026-12-18
 
 - Externe XML-Zugriffsprotokolle täglich in PostgreSQL importieren und nach erfolgreichem Import löschen.

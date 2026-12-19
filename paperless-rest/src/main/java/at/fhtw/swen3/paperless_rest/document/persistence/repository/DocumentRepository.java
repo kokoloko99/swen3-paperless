@@ -16,14 +16,10 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
             + "where d.id = :id and d.summary is null")
     int storeSummaryIfAbsent(@Param("id") UUID id, @Param("summary") String summary);
 
-    // Out-of-order OCR events must not move a document back from the GenAI stage.
-    // Any delayed event after a stored summary is ignored.
+    // A delayed failure must never overwrite a successfully stored summary.
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update Document d set d.processingStatus = :status, d.updatedAt = CURRENT_TIMESTAMP "
-            + "where d.id = :id and d.summary is null and d.processingStatus <> :status and ("
-            + ":status in ('SUMMARIZING', 'SUMMARY_FAILED') or "
-            + "(:status = 'SUMMARY_PENDING' and d.processingStatus in ('UNKNOWN', 'OCR_PENDING', 'OCR_PROCESSING', 'OCR_FAILED')) or "
-            + "(:status in ('OCR_PROCESSING', 'OCR_FAILED') and d.processingStatus in "
-            + "('UNKNOWN', 'OCR_PENDING', 'OCR_PROCESSING', 'OCR_FAILED')))")
-    int storeProcessingStatus(@Param("id") UUID id, @Param("status") String status);
+    @Query("update Document d set d.processingStatus = 'FAILED', d.updatedAt = CURRENT_TIMESTAMP "
+            + "where d.id = :id and d.summary is null and d.processingStatus <> 'FAILED'")
+    int markProcessingFailed(@Param("id") UUID id);
+
 }

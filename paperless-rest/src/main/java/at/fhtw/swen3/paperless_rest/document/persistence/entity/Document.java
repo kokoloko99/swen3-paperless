@@ -27,5 +27,5 @@ public class Document extends AuditableEntity {
     private String summary;
 
     @jakarta.persistence.Column(nullable = false, length = 32)
-    private String processingStatus = "UNKNOWN";
+    private String processingStatus = "PROCESSING";
 }

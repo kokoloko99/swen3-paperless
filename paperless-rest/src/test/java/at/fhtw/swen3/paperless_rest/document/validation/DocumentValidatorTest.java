@@ -2,7 +2,6 @@ package at.fhtw.swen3.paperless_rest.document.validation;
 
 import at.fhtw.swen3.paperless_rest.document.exception.InvalidDocumentException;
 import at.fhtw.swen3.paperless_rest.document.models.DocumentModel;
-import org.slf4j.LoggerFactory;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -10,6 +9,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Prüft gültige und ungültige Dokumentangaben ohne Datenbank.
 class DocumentValidatorTest {
+    @Test void enforcesDatabaseFilenameLengthBoundary() {
+        var document = validDocument();
+        document.setFilename("a".repeat(251) + ".pdf");
+        assertThatCode(() -> validator.validate(document)).doesNotThrowAnyException();
+        document.setFilename("a".repeat(252) + ".pdf");
+        assertThatThrownBy(() -> validator.validate(document)).isInstanceOf(InvalidDocumentException.class);
+    }
+
     @Test void rejectsUnsupportedOrMismatchedFormats() {
         var text = validDocument();
         text.setFilename("test.txt");
@@ -30,7 +37,7 @@ class DocumentValidatorTest {
         }
     }
 
-    private final DocumentValidator validator = new DocumentValidator(LoggerFactory.getLogger(DocumentValidator.class));
+    private final DocumentValidator validator = new DocumentValidator();
 
     private DocumentModel validDocument() {
         DocumentModel document = new DocumentModel();
