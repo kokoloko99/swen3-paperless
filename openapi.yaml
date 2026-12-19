@@ -13,6 +13,25 @@ security:
 paths:
   # Beschreibt den Upload einer Datei als Multipart-Anfrage.
   /api/v1/documents:
+    get:
+      summary: Search OCR text and filenames
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Up to 50 matching documents
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Document' }
+        '400':
+          description: Invalid search term
+        '503':
+          description: Search unavailable
     post:
       summary: Upload a document
       operationId: uploadDocument
@@ -100,3 +119,9 @@ components:
         uploadedAt:
           type: string
           format: date-time
+        summary:
+          type: string
+          nullable: true
+        processingStatus:
+          type: string
+          enum: [PROCESSING, COMPLETED, FAILED]

@@ -110,6 +110,7 @@ services:
     environment:
       # Verwendet im Container Port 8080 statt des lokalen IDE-Ports 8083.
       SERVER_PORT: 8080
+      PAPERLESS_ELASTICSEARCH_URL: http://elasticsearch:9200
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/paperless
       SPRING_DATASOURCE_USERNAME: paperless
       SPRING_DATASOURCE_PASSWORD: paperless
@@ -215,12 +216,12 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Liefert das Frontend über NGINX auf Port 8081 aus.
+  # Liefert das Frontend über NGINX auf Port 80 aus.
   ui:
     build: ./paperless-ui
     container_name: paperless-ui
     ports:
-      - "8081:80"
+      - "80:80"
     depends_on:
       - rest
 

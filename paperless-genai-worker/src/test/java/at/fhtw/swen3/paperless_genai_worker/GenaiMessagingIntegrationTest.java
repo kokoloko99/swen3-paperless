@@ -64,7 +64,7 @@ class GenaiMessagingIntegrationTest {
     @Autowired RabbitAdmin admin;
 
     @BeforeEach void reset() {
-        for (String queue : java.util.List.of("paperless.genai.v1", "paperless.genai.v1.dead", "paperless.summary.v1", "paperless.processing.v1")) {
+        for (String queue : java.util.List.of("paperless.genai.v1", "paperless.genai.v1.dead", "paperless.summary.v1")) {
             admin.purgeQueue(queue);
         }
         calls.set(0);
@@ -108,22 +108,24 @@ class GenaiMessagingIntegrationTest {
         assertThat(failed).isNotNull();
         assertThat(failed.getMessageProperties().getHeaders()).containsEntry("documentId", id);
         assertThat(calls.get()).isEqualTo(3);
-        assertThat(template.receive("paperless.summary.v1")).isNull();
+        var notification = template.receive("paperless.summary.v1", 10000);
+        assertThat(notification).isNotNull();
+        assertThat(notification.getBody()).isEmpty();
+        assertThat(notification.getMessageProperties().getHeaders())
+                .containsEntry("documentId", id).containsEntry("processingFailed", true);
         assertThat(output.getAll()).doesNotContain("SENSITIVE-OCR-CONTENT");
-        var statuses = new java.util.ArrayList<String>();
-        Message status;
-        while ((status = template.receive("paperless.processing.v1")) != null) {
-            statuses.add(new String(status.getBody(), StandardCharsets.UTF_8));
-        }
-        assertThat(statuses).contains("SUMMARIZING", "SUMMARY_FAILED");
     }
 
     @Test void permanentApiFailureIsNotRetried() {
         failureStatus = 401;
         failuresBeforeSuccess = Integer.MAX_VALUE;
-        sendOcrText("OCR Text");
+        String id = sendOcrText("OCR Text");
         assertThat(template.receive("paperless.genai.v1.dead", 10000)).isNotNull();
         assertThat(calls.get()).isEqualTo(1);
+        var notification = template.receive("paperless.summary.v1", 10000);
+        assertThat(notification).isNotNull();
+        assertThat(notification.getMessageProperties().getHeaders())
+                .containsEntry("documentId", id).containsEntry("processingFailed", true);
     }
 
     @Test void emptyOcrGoesToDeadLetterQueueWithoutApiCall() {

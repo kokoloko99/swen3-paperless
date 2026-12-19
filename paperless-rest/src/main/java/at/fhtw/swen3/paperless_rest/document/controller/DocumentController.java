@@ -5,7 +5,7 @@ import at.fhtw.swen3.paperless_rest.document.dto.DocumentDto;
 import at.fhtw.swen3.paperless_rest.document.mapper.DocumentDtoMapper;
 import at.fhtw.swen3.paperless_rest.document.service.DocumentService;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,24 +25,30 @@ import java.io.IOException;
 @RestController
 @RequestMapping("/api/v1/documents")
 @RequiredArgsConstructor
+@Slf4j
 public class DocumentController {
 
     private final DocumentService documentService;
+    private final at.fhtw.swen3.paperless_rest.document.service.DocumentSearchService documentSearchService;
     private final DocumentDtoMapper documentDtoMapper;
-    private final Logger logger;
+
+    @GetMapping
+    public java.util.List<DocumentDto> search(@RequestParam String query) {
+        return documentSearchService.search(query).stream().map(documentDtoMapper::toDto).toList();
+    }
 
     // Löscht das Dokument samt Kommentaren und antwortet mit Status 204.
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
         documentService.deleteDocument(id);
-        logger.info("Document {} and its comments deleted", id);
+        log.info("Document {} and its comments deleted", id);
         return ResponseEntity.noContent().build();
     }
 
     // Liest die Datei, übergibt sie dem Service und antwortet bei Erfolg mit Status 201.
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<DocumentDto> upload(@RequestParam("file") MultipartFile file) {
-        logger.info("Document upload received: {} ({} bytes, type {})",
+        log.info("Document upload received: {} ({} bytes, type {})",
                 file.getOriginalFilename(), file.getSize(), file.getContentType());
         byte[] content;
         try {
@@ -52,7 +58,7 @@ public class DocumentController {
         }
         DocumentModel saved = documentService.uploadDocument(documentDtoMapper.toModel(file), content);
         // Die Datenbanktransaktion ist nach der Rückkehr aus dem Service abgeschlossen.
-        logger.info("Document upload completed: document {} ({}) stored and submitted for OCR",
+        log.info("Document upload completed: document {} ({}) stored and submitted for OCR",
                 saved.getId(), saved.getFilename());
         return ResponseEntity.status(HttpStatus.CREATED).body(documentDtoMapper.toDto(saved));
     }
@@ -60,7 +66,7 @@ public class DocumentController {
     // Lädt die Metadaten eines Dokuments und antwortet mit Status 200.
     @GetMapping("/{id}")
     public ResponseEntity<DocumentDto> get(@PathVariable UUID id) {
-        logger.debug("Getting document {}", id);
+        log.debug("Getting document {}", id);
         return ResponseEntity.ok(documentDtoMapper.toDto(documentService.getDocument(id)));
     }
 }

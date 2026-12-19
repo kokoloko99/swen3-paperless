@@ -14,6 +14,22 @@ class SummaryConsumerTest {
     private final SummaryConsumer consumer = new SummaryConsumer(repository);
     private final UUID id = UUID.randomUUID();
 
+    @Test void storesFailureNotificationWithoutStoringAnEmptySummary() {
+        var failure = message("");
+        failure.getMessageProperties().setHeader("processingFailed", true);
+        when(repository.markProcessingFailed(id)).thenReturn(1);
+        consumer.process(failure);
+        verify(repository).markProcessingFailed(id);
+        verifyNoMoreInteractions(repository);
+    }
+
+    @Test void rejectsFailureMessagesContainingDocumentText() {
+        var failure = message("unexpected content");
+        failure.getMessageProperties().setHeader("processingFailed", true);
+        assertThatThrownBy(() -> consumer.process(failure)).isInstanceOf(AmqpRejectAndDontRequeueException.class);
+        verifyNoInteractions(repository);
+    }
+
     private Message message(String text) {
         var properties = new MessageProperties();
         properties.setContentType("text/plain");

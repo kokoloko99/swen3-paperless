@@ -1,5 +1,6 @@
 package at.fhtw.swen3.paperless_rest.document.persistence;
 
+import at.fhtw.swen3.paperless_rest.common.persistence.DatabaseAccess;
 import at.fhtw.swen3.paperless_rest.document.models.DocumentModel;
 import at.fhtw.swen3.paperless_rest.document.persistence.entity.Document;
 import at.fhtw.swen3.paperless_rest.document.persistence.mapper.DocumentMapper;
@@ -8,7 +9,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mapstruct.factory.Mappers;
-import org.slf4j.LoggerFactory;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -42,7 +42,7 @@ class DocumentPersistenceAdapterTest {
         adapter = new DocumentPersistenceAdapter(
                 documentRepository,
                 Mappers.getMapper(DocumentMapper.class),
-                LoggerFactory.getLogger(DocumentPersistenceAdapter.class));
+                new DatabaseAccess());
     }
 
     // Prüft die Umwandlung beim Speichern und die zurückgegebenen Daten.

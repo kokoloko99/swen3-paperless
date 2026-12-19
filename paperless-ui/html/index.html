@@ -4,17 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Paperless</title>
-    <!-- Lädt die Gestaltung der Oberfläche. -->
-    <link rel="stylesheet" href="style.css?v=3">
+    <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <header>
     <h1>Paperless</h1>
     <button id="logout" type="button">Abmelden</button>
 </header>
-<!-- JavaScript zeigt die Anwendung nach der Anmeldung an. -->
 <main id="app" hidden>
-    <!-- Hier wird eine Datei für den Upload ausgewählt. -->
     <section>
         <h2>Dokument hochladen</h2>
         <form id="upload-form">
@@ -26,40 +23,35 @@
     </section>
 
     <section>
-        <!-- Zeigt gemerkte Dokumente und erlaubt das Laden über eine Dokument-ID. -->
         <h2>Dokumente</h2>
-        <form id="lookup-form">
-            <input type="text" id="lookup-id" placeholder="Dokument-ID" required>
-            <button type="submit">Laden</button>
+        <form id="search-form">
+            <input type="text" id="search-query" placeholder="OCR-Text oder Dateiname" maxlength="200" required>
+            <button type="submit">Suchen</button>
         </form>
+        <ul id="search-results"></ul>
+        <h3>Zuletzt geöffnet</h3>
         <ul id="document-list"></ul>
     </section>
 
-    <!-- JavaScript füllt diesen Bereich mit Dokumentdaten und Kommentaren. -->
     <section id="detail" hidden>
         <h2>Details</h2>
+        <p id="processing-status" role="status"></p>
         <dl id="meta"></dl>
-        <p id="processing-status" class="processing-state" aria-live="polite"></p>
-        <button id="refresh-document" type="button">Aktualisieren</button>
         <h3>Zusammenfassung</h3>
         <p id="summary" aria-live="polite"></p>
-        <!-- Löscht das ausgewählte Dokument einschließlich seiner Kommentare. -->
         <button id="delete-document" type="button" class="danger">Dokument löschen</button>
 
         <h3>Kommentare</h3>
         <ul id="comments"></ul>
-        <!-- Erfasst Autor und Text für einen neuen Kommentar. -->
         <form id="comment-form">
-            <input type="text" id="author" placeholder="Autor" required>
+            <input type="text" id="author" placeholder="Autor" maxlength="255" required>
             <input type="text" id="text" placeholder="Kommentar" maxlength="1000" required>
             <button type="submit">Hinzufügen</button>
         </form>
     </section>
 
-    <!-- Hier erscheinen Erfolgs- und Fehlermeldungen. -->
     <p id="message" role="status"></p>
 </main>
-<!-- Lädt die Funktionen für Anmeldung, API-Aufrufe und Benutzeraktionen. -->
-<script src="app.js?v=4"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

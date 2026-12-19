@@ -8,7 +8,6 @@ import at.fhtw.swen3.paperless_rest.comment.service.CommentService;
 import tools.jackson.databind.ObjectMapper;
 import at.fhtw.swen3.paperless_rest.comment.mapper.CommentDtoMapperImpl;
 import at.fhtw.swen3.paperless_rest.common.security.SecurityConfig;
-import at.fhtw.swen3.paperless_rest.common.logging.LoggingConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -34,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // Prüft HTTP-Antworten mit einem simulierten Service und ohne echte Datenbank.
 @WebMvcTest(CommentController.class)
-@Import({CommentDtoMapperImpl.class, SecurityConfig.class, LoggingConfiguration.class})
+@Import({CommentDtoMapperImpl.class, SecurityConfig.class})
 @WithMockUser
 class CommentControllerTest {
 

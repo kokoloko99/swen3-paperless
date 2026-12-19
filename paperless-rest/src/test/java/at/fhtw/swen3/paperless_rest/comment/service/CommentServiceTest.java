@@ -4,7 +4,6 @@ import at.fhtw.swen3.paperless_rest.comment.exception.InvalidCommentException;
 import at.fhtw.swen3.paperless_rest.comment.models.CommentModel;
 import at.fhtw.swen3.paperless_rest.comment.persistence.CommentPersistence;
 import at.fhtw.swen3.paperless_rest.comment.validation.CommentValidator;
-import org.slf4j.LoggerFactory;
 import at.fhtw.swen3.paperless_rest.document.exception.DocumentNotFoundException;
 import at.fhtw.swen3.paperless_rest.document.persistence.DocumentPersistence;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,8 +45,7 @@ class CommentServiceTest {
         commentService = new CommentService(
                 commentPersistence,
                 documentPersistence,
-                new CommentValidator(LoggerFactory.getLogger(CommentValidator.class)),
-                LoggerFactory.getLogger(CommentService.class));
+                new CommentValidator());
     }
 
     private CommentModel validComment() {

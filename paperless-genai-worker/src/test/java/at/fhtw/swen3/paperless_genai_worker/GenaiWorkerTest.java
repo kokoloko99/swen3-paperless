@@ -11,8 +11,7 @@ import static org.mockito.Mockito.*;
 class GenaiWorkerTest {
     private final SummaryGenerator generator = mock(SummaryGenerator.class);
     private final SummaryPublisher publisher = mock(SummaryPublisher.class);
-    private final ProcessingStatusPublisher statuses = mock(ProcessingStatusPublisher.class);
-    private final GenaiWorker worker = new GenaiWorker(generator, publisher, statuses);
+    private final GenaiWorker worker = new GenaiWorker(generator, publisher);
     private final String id = UUID.randomUUID().toString();
 
     private Message message() {
@@ -26,8 +25,7 @@ class GenaiWorkerTest {
     @Test void publishesSummaryOnlyAfterSuccessfulGeneration() {
         when(generator.summarize("OCR Text")).thenReturn("Summary");
         worker.process(message());
-        var order = inOrder(statuses, generator, publisher);
-        order.verify(statuses).publish(id, "SUMMARIZING");
+        var order = inOrder(generator, publisher);
         order.verify(generator).summarize("OCR Text");
         order.verify(publisher).publish(id, "Summary");
     }

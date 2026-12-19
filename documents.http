@@ -16,3 +16,6 @@ GET http://localhost:8080/api/v1/documents/00000000-0000-0000-0000-000000000000
 
 ### Get a non-existing document (expects 404)
 GET http://localhost:8080/api/v1/documents/00000000-0000-0000-0000-000000000000
+
+### OCR-Text und Dateinamen durchsuchen
+GET http://localhost:8080/api/v1/documents?query=Hello

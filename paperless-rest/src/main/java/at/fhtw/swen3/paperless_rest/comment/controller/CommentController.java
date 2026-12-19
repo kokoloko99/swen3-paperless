@@ -6,7 +6,7 @@ import at.fhtw.swen3.paperless_rest.comment.dto.CreateCommentRequest;
 import at.fhtw.swen3.paperless_rest.comment.mapper.CommentDtoMapper;
 import at.fhtw.swen3.paperless_rest.comment.service.CommentService;
 import lombok.RequiredArgsConstructor;
-import org.slf4j.Logger;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,17 +24,17 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/documents/{documentId}/comments")
 @RequiredArgsConstructor
+@Slf4j
 public class CommentController {
 
     private final CommentService commentService;
     private final CommentDtoMapper commentDtoMapper;
-    private final Logger logger;
 
     // Nimmt einen neuen Kommentar entgegen und antwortet mit Status 201.
     @PostMapping
     public ResponseEntity<CommentDto> addComment(@PathVariable UUID documentId,
                                                   @RequestBody CreateCommentRequest request) {
-        logger.info("Adding comment to document {}", documentId);
+        log.info("Adding comment to document {}", documentId);
         CommentModel saved = commentService.addComment(commentDtoMapper.toModel(documentId, request));
         return ResponseEntity.status(HttpStatus.CREATED).body(commentDtoMapper.toDto(saved));
     }
@@ -42,14 +42,14 @@ public class CommentController {
     // Gibt die Kommentare eines Dokuments mit Status 200 zurück.
     @GetMapping
     public ResponseEntity<List<CommentDto>> getComments(@PathVariable UUID documentId) {
-        logger.debug("Getting comments for document {}", documentId);
+        log.debug("Getting comments for document {}", documentId);
         return ResponseEntity.ok(commentDtoMapper.toDtos(commentService.getComments(documentId)));
     }
 
     // Beauftragt das Löschen und antwortet mit Status 204.
     @DeleteMapping("/{commentId}")
     public ResponseEntity<Void> deleteComment(@PathVariable UUID documentId, @PathVariable UUID commentId) {
-        logger.info("Deleting comment {} from document {}", commentId, documentId);
+        log.info("Deleting comment {} from document {}", commentId, documentId);
         commentService.deleteComment(documentId, commentId);
         return ResponseEntity.noContent().build();
     }

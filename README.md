@@ -1,27 +1,84 @@
 # SWEN3 Paperless
 
-Dokumentenverwaltung mit REST-API, Weboberfläche, OCR und Volltextindex.
-Sprint 6 (v0.5.0). Java 21 und Spring Boot.
+Paperless verwaltet Dokumente und Kommentare. Nach dem Upload liest Tesseract den Text aus.
+Elasticsearch macht ihn durchsuchbar. Google Gemini erstellt eine Zusammenfassung, die neben
+den Dokumentdaten erscheint. Ein separater Dienst importiert Zugriffsprotokolle aus XML-Dateien.
 
-## Start
+[Release v0.6.0](https://github.com/kokoloko99/swen3-paperless/releases/tag/v0.6.0) · [Änderungen](CHANGELOG.md) · [Issues](https://github.com/kokoloko99/swen3-paperless/issues) · [Kanban](https://github.com/users/kokoloko99/projects/2) · [CI](https://github.com/kokoloko99/swen3-paperless/actions)
 
-Docker Desktop mit Linux-Containern und Docker Compose starten. Im Projektordner:
+## Lokal starten
+
+Docker mit Linux-Containern und Docker Compose genügt für den Betrieb. Alle Befehle
+laufen im Projektordner. Die Beispiele verwenden PowerShell.
+
+1. Bei der ersten Einrichtung `Copy-Item .env.example .env` ausführen. Eine vorhandene `.env` behalten.
+2. Für Zusammenfassungen `GEMINI_API_KEY` in `.env` setzen. Das Modell ist über `GEMINI_MODEL` konfigurierbar.
+   **Der erkannte Text wird an Google Gemini gesendet.** Nur freigegebene Testdokumente verwenden.
+   Ohne gültigen Schlüssel bleiben Upload und Suche nutzbar, die Zusammenfassung schlägt fehl.
+3. Die Dienste starten und den Status prüfen.
 
 ```powershell
 docker compose up -d --build
 docker compose ps
 ```
 
-Die [Weboberfläche](http://localhost:8081) öffnen und mit **user / user** anmelden.
-Beim ersten Start werden Images und Abhängigkeiten geladen; Kibana kann etwas Zeit benötigen.
-Stoppen mit `docker compose down`. Benannte Volumes bleiben erhalten;
-`docker compose down -v` löscht deren Daten.
+[Paperless öffnen](http://localhost/) und mit **user / user** anmelden. Keycloak und Kibana
+brauchen beim ersten Start etwas Zeit. Beim Umstieg von Port 8081 auf 80 die alte
+Compose-Umgebung zuerst mit `docker compose down` stoppen. Der nächste Start lädt die
+aktualisierten Keycloak-Weiterleitungen. Benannte Datenvolumes bleiben erhalten.
+
+## Upload, Suche und Kommentare ausprobieren
+
+1. Eine PDF-Datei mit dem Wort „Hello“ im Text hochladen, etwa `Beispiel.pdf`.
+   Die Oberfläche akzeptiert PDF, PNG, JPEG und TIFF bis 1 MB pro Datei.
+2. Das Dokument geöffnet lassen. Die Oberfläche fragt den Status alle zwei Sekunden ab.
+   **In Bearbeitung** wechselt zu **Fertig** mit Zusammenfassung oder **Fehlgeschlagen** mit Hinweis.
+3. Nach „Hello“ suchen und den Treffer öffnen. Die Suche prüft OCR-Text und Dateinamen.
+   Sie liefert bis zu 50 Treffer. „Zuletzt geöffnet“ zeigt den Verlauf dieses Browsers.
+4. Unter „Kommentare“ Autor und Text eingeben, den Kommentar hinzufügen und wieder löschen.
+   Der Autor ist frei eingebbar. Die Kommentare sind über die Dokument-ID zugeordnet.
+
+## Architektur und Datenfluss
+
+```mermaid
+flowchart LR
+    UI[Browser und NGINX] -->|Anmeldung| KC[Keycloak]
+    UI -->|REST mit JWT| API[Spring Boot API]
+    API -->|Metadaten und Kommentare| DB[(PostgreSQL)]
+    API -->|Original| M[(MinIO)]
+    API -->|Dokument-ID über RabbitMQ| OCR[Tesseract und Poppler]
+    M --> OCR
+    OCR -->|Text| Q{RabbitMQ}
+    Q --> Indexer --> ES[(Elasticsearch)]
+    API -->|Suche| ES
+    Q --> AI[GenAI-Worker]
+    AI <--> Gemini
+    AI -->|Ergebnis über RabbitMQ| API
+    API -->|Zusammenfassung und Status| DB
+    XML[XML-Dateien] --> Batch[Batch-Worker] --> DB
+    Logs[ECS-Logs] --> Logstash --> ES --> Kibana
+```
+
+| Modul | Aufgabe |
+| --- | --- |
+| [paperless-ui](paperless-ui) | NGINX liefert HTML, CSS und JavaScript aus und leitet API-Aufrufe weiter. Keycloak übernimmt die Anmeldung mit PKCE. |
+| [paperless-rest](paperless-rest) | Controller nehmen Anfragen an. Services steuern die Abläufe. Repositorys und JPA speichern Daten, Flyway verwaltet Migrationen. |
+| [paperless-ocr-worker](paperless-ocr-worker) | Lädt das Original aus MinIO, bereitet PDFs mit Poppler vor und erkennt Text mit Tesseract. |
+| [paperless-indexing-worker](paperless-indexing-worker) | Indexiert den Text unter der Dokument-ID in Elasticsearch. |
+| [paperless-genai-worker](paperless-genai-worker) | Ruft Gemini auf und liefert die Zusammenfassung an REST zurück. |
+| [paperless-batch-worker](paperless-batch-worker) | Importiert externe Zugriffe in einer Transaktion pro XML-Datei. |
+
+REST trennt Dokumente und Kommentare fachlich. MapStruct übersetzt zwischen DTOs,
+Geschäftsmodellen und Datenbankobjekten. Spring injiziert die Abhängigkeiten über Konstruktoren.
+RabbitMQ transportiert beim Upload nur die Referenz auf das Original. Zwei getrennte
+Warteschlangen für den OCR-Text erlauben, dass die Indexierung auch bei einem Gemini-Ausfall
+weiterläuft. [Details zu OCR, Indexierung und Logs](docs/sprint-4.md)
 
 ## Dienste und lokale Zugänge
 
 | Dienst | Adresse | Zugang |
 | --- | --- | --- |
-| Weboberfläche | http://localhost:8081 | user / user |
+| Weboberfläche | http://localhost/ | user / user |
 | REST | http://localhost:8080/api/v1/documents | Bearer-Token |
 | Keycloak | http://localhost:8082 | admin / admin; Realm paperless |
 | PostgreSQL | localhost:5434 | paperless / paperless; Datenbank paperless |
@@ -36,45 +93,6 @@ Die Zugänge dienen der lokalen Entwicklung. MinIO-Zugangsdaten lassen sich mit
 als eigenständige Worker ohne HTTP-Port. Die lokale REST-Entwicklung verwendet
 Port 8083; Docker verwendet 8080.
 
-## Funktionsumfang
-
-- Anmeldung mit Keycloak über Authorization Code und PKCE.
-- Dokumente hochladen, Metadaten abrufen und Dokumente samt Kommentaren löschen.
-- Kommentare zu einem Dokument anlegen, lesen und löschen.
-- Originaldateien in MinIO speichern.
-- Text aus PDF, PNG, JPEG und TIFF mit Tesseract erkennen; PDFs mit Poppler vorbereiten.
-- OCR-Ergebnisse über einen separaten Worker in Elasticsearch indexieren.
-- Anwendungslogs mit Logstash nach Elasticsearch übertragen und in Kibana untersuchen.
-
-Die im Browser angezeigte Dokumentliste liegt im localStorage und ist keine
-vollständige serverseitige Liste. Der Kommentarautor wird frei eingegeben.
-Ein Suchfeld in der Weboberfläche ist noch nicht implementiert.
-
-## Architektur
-
-Der REST-Server ist nach Features und innerhalb der Features in Controller,
-Geschäftslogik und Persistenz gegliedert. Interfaces trennen Services von Adaptern.
-MapStruct übernimmt das Mapping, Spring die Konstruktorinjektion. PostgreSQL/JPA
-speichert Metadaten und Kommentare; Flyway verwaltet die Datenbankmigrationen.
-
-```mermaid
-flowchart LR
-    UI --> REST
-    REST --> PostgreSQL
-    REST -->|Original| MinIO
-    REST -->|Referenz| OCRQueue[OCR-Queue]
-    OCRQueue --> OCR[OCR-Worker]
-    MinIO --> OCR
-    OCR -->|Text| IndexQueue[Indexing-Queue]
-    IndexQueue --> Indexer[Indexing-Worker] --> Elasticsearch
-    REST --> Logs[ECS-Logs]
-    OCR --> Logs
-    Indexer --> Logs
-    Logs --> Logstash --> Elasticsearch --> Kibana
-```
-
-Anforderungen, Nachrichtenverträge und Fehlerbehandlung: [Sprint 4](docs/sprint-4.md).
-
 ## REST-API
 
 Alle Endpunkte erfordern einen JWT im Header `Authorization: Bearer <token>`.
@@ -82,6 +100,7 @@ Alle Endpunkte erfordern einen JWT im Header `Authorization: Bearer <token>`.
 | Methode | Pfad | Ergebnis |
 | --- | --- | --- |
 | POST | /api/v1/documents | Multipart-Feld file hochladen; 201 |
+| GET | /api/v1/documents?query=Hello | Volltextsuche, 200 |
 | GET | /api/v1/documents/{id} | Metadaten; 200 |
 | DELETE | /api/v1/documents/{id} | Dokument und Kommentare löschen; 204 |
 | POST | /api/v1/documents/{id}/comments | JSON mit author und text; 201 |
@@ -93,7 +112,7 @@ bisher die Dokument-Endpunkte; die Kommentar-Endpunkte sind noch zu ergänzen.
 DELETE ist idempotent. Ungültige Angaben liefern 400, fehlende Anmeldung 401,
 fehlende Ressourcen 404 und technische Speicher-/Versandfehler 503.
 
-## Sprint 6 – Integrationstests und Batch
+## Integrationstests und XML-Import
 
 Docker und JDK 21 werden benötigt. In PowerShell im Projektordner ausführen.
 Testcontainers startet PostgreSQL und RabbitMQ. Der REST-Test erstellt, liest und
@@ -139,47 +158,50 @@ docker compose up -d batch-worker
 
 ## Tests und Coverage
 
-Mit laufendem Docker, PostgreSQL und RabbitMQ:
+Mit JDK 21 und laufendem Docker starten die Tests ihre eigenen Testcontainer.
 
 ```powershell
 .\paperless-rest\gradlew.bat -p paperless-rest check
 .\paperless-rest\gradlew.bat -p paperless-ocr-worker check
 .\paperless-rest\gradlew.bat -p paperless-indexing-worker check
+.\paperless-rest\gradlew.bat -p paperless-genai-worker check
+.\paperless-rest\gradlew.bat -p paperless-batch-worker check
 ```
 
 Unter Linux/macOS `bash paperless-rest/gradlew` statt der BAT-Datei verwenden.
 JUnit und Mockito prüfen Geschäftslogik, Adapter, Nachrichtenverträge und Fehlerfälle.
-MockMvc prüft die API; Testcontainers prüft PostgreSQL einschließlich Kommentar-Cascade.
+MockMvc prüft die API. Testcontainers stellt PostgreSQL, RabbitMQ und Elasticsearch bereit.
 `check` erzwingt in jedem Modul mindestens **71 % Zeilenabdeckung**.
 GitHub Actions führt alle fünf Java-Module aus und stellt die Berichte als Artefakte bereit.
 
 Berichte je Modul: `build/reports/tests/test/index.html` und
 `build/reports/jacoco/test/html/index.html`.
 
-## Entwicklung und Abgabe
+## Fehlerdiagnose und Erfahrungen
 
-- [Repository](https://github.com/kokoloko99/swen3-paperless)
-- [Issues](https://github.com/kokoloko99/swen3-paperless/issues)
-- [Kanban-Board](https://github.com/users/kokoloko99/projects/2)
-- [Release v0.5.0](https://github.com/kokoloko99/swen3-paperless/releases/tag/v0.5.0)
-- [Changelog](CHANGELOG.md)
+```powershell
+docker compose logs --tail 50 rest ocr-worker indexing-worker genai-worker
+docker compose exec rabbitmq rabbitmqctl list_queues name messages_ready messages_unacknowledged
+```
 
-GitFlow: Feature-Branches gehen per PR nach develop, Release-Branches nach main;
-anschließend wird main per PR nach develop zurückgeführt. Merge-Commits erhalten
-die Branch-Historie. Die PR-Vorlage liegt unter `.github/pull_request_template.md`.
+Eine Bestätigung von RabbitMQ belegt die Zustellung an den Broker. Für den weiteren
+Verlauf die Dokument-ID in den Worker-Logs verfolgen. Endgültig abgewiesene Nachrichten
+landen in der zugehörigen `.dead`-Queue. In Kibana lassen sich `paperless-logs-*`
+und `paperless-documents` als Datenansichten anlegen.
 
-## Erfahrungen
+Ein defektes PDF kann die Prüfung von Dateiname und MIME-Typ bestehen. Erst die
+Texterkennung erkennt in diesem Fall den Fehler. Deshalb zeigt die Oberfläche den
+Verarbeitungsstatus getrennt vom erfolgreichen Upload.
 
-Eine Broker-Bestätigung sichert den Nachrichtenversand ab, aber nicht den Abschluss
-der Verarbeitung. Dafür sind die Logs und der Suchindex zu prüfen. Eine leere Queue
-kann bedeuten, dass der Consumer den Auftrag bereits verarbeitet hat.
+## Grenzen und Projektverlauf
 
-## Grenzen
+- Das Projekt ist für die lokale Entwicklung ausgelegt. Der Browser speichert Tokens und Verlauf in localStorage.
+- Löschen entfernt Metadaten und Kommentare. MinIO-Originale und Indexeinträge bleiben bestehen
+  ([#25](https://github.com/kokoloko99/swen3-paperless/issues/25)). Die Suche filtert gelöschte Dokumente aus.
+- PostgreSQL, MinIO und RabbitMQ bilden keine gemeinsame Transaktion.
+- Die Oberfläche läuft im Browser. Eine separate Smartphone-App ist nicht enthalten.
 
-- Standard-Upload-Limits: 1 MB je Datei und 10 MB je Anfrage.
-- Validierung der Metadaten, aber keine vollständige Dateiformat-Signaturprüfung.
-- Löschen entfernt Metadaten und Kommentare, aber noch nicht MinIO-Originale oder
-  Elasticsearch-Einträge; wartende Verarbeitung wird nicht storniert (#25).
-- Such-REST-API und Suchfeld fehlen (#26); direkte Elasticsearch-Suche ist möglich.
-- Datenbank, MinIO und Queue-Versand sind nicht atomar; ein Outbox-Verfahren fehlt.
-- Tokens und die gemerkte Dokumentliste liegen im localStorage des Browsers.
+Die [Volltextsuche](https://github.com/kokoloko99/swen3-paperless/issues/26),
+[Gemini-Integration](https://github.com/kokoloko99/swen3-paperless/issues/41) und
+[Batch-Verarbeitung](https://github.com/kokoloko99/swen3-paperless/issues/42) sind auf dem Board dokumentiert.
+Für v0.6.0 gehen die Änderungen von `develop` per Pull Request nach `main`.

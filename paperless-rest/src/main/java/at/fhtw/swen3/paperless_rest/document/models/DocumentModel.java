@@ -19,5 +19,5 @@ public class DocumentModel {
     private long size;
     private Instant uploadedAt;
     private String summary;
-    private String processingStatus = "UNKNOWN";
+    private String processingStatus = "PROCESSING";
 }

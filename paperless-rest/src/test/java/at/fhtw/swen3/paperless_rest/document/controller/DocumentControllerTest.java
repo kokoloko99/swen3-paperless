@@ -6,7 +6,6 @@ import at.fhtw.swen3.paperless_rest.document.exception.InvalidDocumentException;
 import at.fhtw.swen3.paperless_rest.document.service.DocumentService;
 import at.fhtw.swen3.paperless_rest.document.mapper.DocumentDtoMapperImpl;
 import at.fhtw.swen3.paperless_rest.common.security.SecurityConfig;
-import at.fhtw.swen3.paperless_rest.common.logging.LoggingConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.test.context.support.WithAnonymousUser;
@@ -33,9 +32,25 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // Prüft die HTTP-Antworten mit einem simulierten Dokumentservice.
 @WebMvcTest(DocumentController.class)
-@Import({DocumentDtoMapperImpl.class, SecurityConfig.class, LoggingConfiguration.class})
+@Import({DocumentDtoMapperImpl.class, SecurityConfig.class})
 @WithMockUser
 class DocumentControllerTest {
+
+    @MockitoBean
+    private at.fhtw.swen3.paperless_rest.document.service.DocumentSearchService documentSearchService;
+
+    @Test void searchReturnsMatchingDocuments() throws Exception {
+        when(documentSearchService.search("Hello")).thenReturn(java.util.List.of(sampleDocument()));
+        mockMvc.perform(get("/api/v1/documents").param("query", "Hello"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(DOCUMENT_ID.toString()));
+    }
+
+    @Test void searchFailureReturnsServiceUnavailable() throws Exception {
+        when(documentSearchService.search("Hello")).thenThrow(
+                new at.fhtw.swen3.paperless_rest.document.service.DocumentSearchException());
+        mockMvc.perform(get("/api/v1/documents").param("query", "Hello"))
+                .andExpect(status().isServiceUnavailable());
+    }
 
     @Test
     void getReturnsStoredSummary() throws Exception {
